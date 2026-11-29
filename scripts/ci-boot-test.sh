@@ -241,9 +241,13 @@ for _ in 1 2 3; do
   [ -n "$ui" ] && break; sleep 5
 done
 echo "boot 2 manager screen: ${ui:-(no text)}" | tee -a "$OUT/checks.log"
-if grep -qiE "not installed|unsupported|未安装|不支持" <<<"$ui"; then
+# The status card comes first ("Working | LKM (GKI2) | ..."); later cards can say "Not installed"
+# about other things (e.g. KernelSU-Next's "Metamodule status").
+status=$(cut -d'|' -f1-2 <<<"$ui")
+if grep -qiE "not installed|unsupported|未安装|不支持" <<<"$status"; then
   fail manager "manager screen: ${ui:0:120}"
 fi
+grep -qiE "working|工作中" <<<"$status" || NOTES+=("manager status: ${status:-unreadable}")
 if [ -n "$ksud" ]; then
   R[manager]=pass; NOTES+=("${ksud#ksud }")
 elif [ -n "$KNOWN_16K" ]; then
