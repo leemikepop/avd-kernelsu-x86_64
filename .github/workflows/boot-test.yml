@@ -70,7 +70,7 @@ jobs:
       - name: System image (kernel and ramdisk only)
         shell: bash
         run: |
-          read -r base probe < <(python -c "import json; d = json.load(open('.github/avd-targets.json')); t = [t for t in d['targets'] if t['id'] == '${{ matrix.target }}'][0]; print(d['image_base_url'], t['probe_image'])")
+          read -r base probe < <(python -c "import json; d = json.load(open('.github/avd-targets.json')); t = [t for t in d['targets'] if t['id'] == '${{ matrix.target }}'][0]; print(d['image_base_url'], t['probe_image'])" | tr -d '\r')
           curl -fsSL --retry 3 -o img.zip "$base$probe"
           python -c "import zipfile; z = zipfile.ZipFile('img.zip'); [z.extract(n, 'img') for n in z.namelist() if n.rsplit('/', 1)[-1] in ('kernel-ranchu', 'ramdisk.img', 'kernel_cmdline.txt', 'source.properties')]"
           rm img.zip; ls -la img/*
