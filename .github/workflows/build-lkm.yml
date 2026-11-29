@@ -226,11 +226,19 @@ jobs:
           # On-device ksud for KernelSU-Next's 16 KB images: the manager APK's libksud.so is
           # 4 KB aligned and cannot run there; `avd-ksu.py ksud` installs this one instead.
           - { triple: x86_64-linux-android, os: ubuntu-latest }
-    runs-on: ${{ matrix.os }}
+    # BakaSU's Windows ksud is built natively (see NATIVE_WIN below).
+    runs-on: ${{ (matrix.triple == 'x86_64-pc-windows-gnu' && (inputs.variant || 'kernelsu') == 'bakasu') && 'windows-latest' || matrix.os }}
     name: ksud (${{ matrix.triple }})
+    defaults:
+      run:
+        shell: bash
     env:
       # BakaSU's ksud uses nightly-only features (its CI builds with the nightly toolchain).
       RUST_TC: ${{ (inputs.variant || 'kernelsu') == 'bakasu' && 'nightly' || 'stable' }}
+      # A nightly build through cross's (old) MinGW crashed on Windows at startup (0xC0000005,
+      # before printing anything): build BakaSU's Windows ksud natively with MSVC instead. The
+      # asset keeps the -x86_64-pc-windows-gnu.exe name avd-ksu.py looks for.
+      NATIVE_WIN: ${{ matrix.triple == 'x86_64-pc-windows-gnu' && (inputs.variant || 'kernelsu') == 'bakasu' }}
     steps:
       - uses: actions/checkout@v4
         if: matrix.triple != 'x86_64-linux-android' || startsWith(inputs.variant || 'kernelsu', 'kernelsu-next')
@@ -243,8 +251,12 @@ jobs:
         run: |
           rustup update stable
           [ "$RUST_TC" = stable ] || rustup toolchain install "$RUST_TC" --profile minimal
-          rustup target add ${{ matrix.triple }} --toolchain "$RUST_TC"
-          RUSTFLAGS="" cargo install cross --git https://github.com/cross-rs/cross --rev 66845c1
+          if [ "$NATIVE_WIN" = true ]; then
+            rustup target add x86_64-pc-windows-msvc --toolchain "$RUST_TC"
+          else
+            rustup target add ${{ matrix.triple }} --toolchain "$RUST_TC"
+            RUSTFLAGS="" cargo install cross --git https://github.com/cross-rs/cross --rev 66845c1
+          fi
       - name: Assemble LKM bootstrap
         if: matrix.triple != 'x86_64-linux-android' || startsWith(inputs.variant || 'kernelsu', 'kernelsu-next')
         run: |
@@ -257,14 +269,26 @@ jobs:
         run: |
           # 16 KB page alignment (also loads on 4 KB kernels); cross passes RUSTFLAGS through.
           if [ "${{ matrix.triple }}" = x86_64-linux-android ]; then export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"; fi
-          CROSS_NO_WARNINGS=0 cross +"$RUST_TC" build --target ${{ matrix.triple }} --release --manifest-path ./userspace/ksud/Cargo.toml
+          built=${{ matrix.triple }}
+          if [ "$NATIVE_WIN" = true ]; then
+            built=x86_64-pc-windows-msvc
+            cargo +"$RUST_TC" build --target "$built" --release --manifest-path ./userspace/ksud/Cargo.toml
+          else
+            CROSS_NO_WARNINGS=0 cross +"$RUST_TC" build --target ${{ matrix.triple }} --release --manifest-path ./userspace/ksud/Cargo.toml
+          fi
           mkdir -p dist
           ext=""; [ "${{ matrix.triple }}" = x86_64-pc-windows-gnu ] && ext=.exe
           # FinaSU is a cargo workspace, so the binary lands in the workspace-root target/,
           # not userspace/ksud/target/. Locate it wherever cargo/cross put it.
-          ksud=$(find "$GITHUB_WORKSPACE" -path "*/${{ matrix.triple }}/release/ksud$ext" -type f | head -1)
+          ksud=$(find . -path "*/$built/release/ksud$ext" -type f | head -1)
           [ -n "$ksud" ] || { echo "::error::ksud binary not found after build"; exit 1; }
           cp "$ksud" "dist/ksud-${{ matrix.triple }}$ext"
+          # Smoke test where the runner can execute it: a ksud that crashes at startup must not ship.
+          if [ "$NATIVE_WIN" = true ] || [ "${{ matrix.triple }}" = x86_64-unknown-linux-musl ] \
+             || { [ "${{ matrix.triple }}" = aarch64-apple-darwin ] && [ "$(uname -m)" = arm64 ]; }; then
+            "dist/ksud-${{ matrix.triple }}$ext" --version || { echo "::error::ksud does not start (exit $?)"; exit 1; }
+            "dist/ksud-${{ matrix.triple }}$ext" boot-patch --help > /dev/null || { echo "::error::ksud boot-patch --help failed"; exit 1; }
+          fi
           if [ "${{ matrix.triple }}" = x86_64-linux-android ]; then
             readelf -lW "$ksud" | awk '$1 == "LOAD" { print $NF }' | while read -r a; do
               [ $((a)) -ge 16384 ] || { echo "::error::android ksud LOAD align $a < 16 KB"; exit 1; }
