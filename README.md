@@ -321,6 +321,11 @@ kernel interface, so use the attached one). They are pre-releases; `avd-ksu.py` 
 (`--version v4.2.0-rc3` still gets the rc3 build, whose manager is on BakaSU's release page). The module
 trusts BakaSU's manager key and, with multi-manager support, the official KernelSU manager as well.
 
+BakaSU's Windows `ksud.exe` is built natively with MSVC: the nightly build cross-compiled with MinGW
+crashed at startup (0xC0000005), so `patch --variant bakasu` failed on Windows before
+`bakasu-v4.2.0-rc3-121-g6a9851e0` / the re-published `bakasu-v4.2.0-rc3`. Every host `ksud` that CI can
+run is now started once before release.
+
 BakaSU logs `KernelSU: Initialized with driver version …` when its module loads (not KernelSU's
 `welcome to KernelSU …`); the GUI and `check-root.bat` count either as loaded.
 
@@ -437,9 +442,10 @@ release's `ksud.exe` exactly as on a Windows PC, and the Linux job boots that ra
 limitation would be reported as *known* instead of failing; none is left. Releases'
 scripts can be refreshed without a rebuild with **Update release scripts** (`update-release-scripts.yml`).
 
-Last run (2026-11-23, the published releases `kernelsu-v3.3.1`, `kernelsu-next-v3.4.2`,
-`kernelsu-next-susfs-v3.4.2-110-g2eed7e95`, `finasu-v1.7.0`, `bakasu-v4.2.0-rc3`): **50 of 50
-combinations pass** every check that applies.
+Last run (2026-11-29, the published releases `kernelsu-v3.3.1`, `kernelsu-next-v3.4.2`,
+`kernelsu-next-susfs-v3.4.2-110-g2eed7e95`, `finasu-v1.8.0`, `bakasu-v4.2.0-rc3-121-g6a9851e0`):
+**50 of 50 combinations pass** every check that applies, and so does every variant patched on
+Windows (`host: windows`, API 37.0 and 37.1).
 
 | Target | `kernelsu` | `kernelsu-next` | `kernelsu-next-susfs` | `finasu` | `bakasu` |
 | :--- | :---: | :---: | :---: | :---: | :---: |
@@ -456,8 +462,12 @@ combinations pass** every check that applies.
 
 ✅ = boot, root and manager pass (and SUSFS loads for the preview). ¹ with the 16 KB step:
 `avd-ksu.py ksud` after the first boot installs the release's 16 KB aligned ksud, since the
-KernelSU-Next manager's own cannot run there. The SUSFS check only covers loading; partial hiding on
-A13/A14 is described under [Preview](#preview-kernelsu-next--susfs-kernelsu-next-susfs). The `stock` variant boots the unpatched images, as a baseline for the harness. A second job,
+KernelSU-Next manager's own cannot run there (Android also shows its "This app isn't 16 KB
+compatible" notice for that manager; root and `su` work regardless). The SUSFS check only covers
+loading; partial hiding on A13/A14 is described under
+[Preview](#preview-kernelsu-next--susfs-kernelsu-next-susfs).
+
+The `stock` variant boots the unpatched images, as a baseline for the harness. A second job,
 [`scripts/check_images.py`](scripts/check_images.py), lists Google's current x86_64 Play Store images
 (API 33+), reads each one's kernel string over HTTP range requests and fails when a kernel has no target.
 
