@@ -44,7 +44,7 @@ x86_64 `google_apis_playstore` (and `_ps16k`) images at their latest SDK revisio
 workflow checks this list against Google's repository (see [Workflows](#workflows)). Other image types
 (`google_apis`, `default`) may ship a different kernel; `avd-ksu.py list` shows yours and `patch`
 refuses kernels that are not in the table. Minimum upstream versions: **KernelSU v3.3.0**, **KernelSU-Next v3.4.0**, **FinaSU v1.5.0**,
-**BakaSU v4.2.0-rc3**.
+**BakaSU v4.2.0-rc3** (and its `main` branch).
 
 ## Usage
 
@@ -89,7 +89,7 @@ python avd-ksu.py list                                   # AVDs, kernels, ramdis
 # KernelSU (latest release) / KernelSU-Next / FinaSU (pinned versions)
 python avd-ksu.py patch --avd API35-GAPPS --out ksu-API35.img
 python avd-ksu.py patch --avd API35-GAPPS --variant kernelsu-next --version v3.4.2 --out ksun-API35.img
-python avd-ksu.py patch --avd API35-GAPPS --variant finasu --version v1.7.0 --out fina-API35.img
+python avd-ksu.py patch --avd API35-GAPPS --variant finasu --version v1.8.0 --out fina-API35.img
 
 # boot with it (cold boot; a Quick Boot snapshot would restore the old state)
 emulator -avd API35-GAPPS -ramdisk ksu-API35.img -no-snapshot-load
@@ -176,7 +176,7 @@ Double-click it (it lists your AVDs and asks which one; `finasu`, newest release
 variant and version:
 
 ```bat
-check-root.bat Pixel_7 finasu v1.7.0
+check-root.bat Pixel_7 finasu v1.8.0
 ```
 
 It needs Python on `PATH`, `avd-ksu.py` next to it (or one folder up, as in a clone of this
@@ -256,11 +256,11 @@ host binaries). So `finasu` is a first-class variant here: per-AVD modules plus 
 with `avd-ksu.py` exactly like the others.
 
 ```sh
-python avd-ksu.py patch --avd API35-GAPPS --variant finasu --version v1.7.0 --out fina-API35.img
+python avd-ksu.py patch --avd API35-GAPPS --variant finasu --version v1.8.0 --out fina-API35.img
 emulator -avd API35-GAPPS -ramdisk fina-API35.img -no-snapshot-load
 ```
 
-Then install and open the **FinaSU manager APK of the same version** (`v1.7.0`) from FinaSU's
+Then install and open the **FinaSU manager APK of the same version** (`v1.8.0`) from FinaSU's
 [releases](https://github.com/LyraVoid/FinaSU/releases), close the emulator and start it again with the
 same command, and grant root from the manager as usual. On Windows,
 [`scripts/check-root.bat`](#windows-check-rootbat) does the patch, the cold boot and the checks in one
@@ -284,8 +284,9 @@ Notes:
 - On the 6.x kernels (A15, A16, A17) `finasu` applies its own
   [`finasu-x86_64-kcfi-icall-trampoline.patch`](patches/finasu-x86_64-kcfi-icall-trampoline.patch),
   the FinaSU port of `x86_64-kcfi-icall-trampoline.patch` (see [Patches](#patches)), plus
-  [`finasu-x86_64-kcfi-icall-v1.6.patch`](patches/finasu-x86_64-kcfi-icall-v1.6.patch) for the
-  call sites FinaSU v1.6 added (skipped on v1.5.x by its `Skip-Unless:` header). The KernelSU
+  [`finasu-x86_64-kcfi-icall-v1.6.patch`](patches/finasu-x86_64-kcfi-icall-v1.6.patch) and
+  [`finasu-x86_64-kcfi-icall-v1.8.patch`](patches/finasu-x86_64-kcfi-icall-v1.8.patch) for the
+  call sites FinaSU v1.6 and v1.8 added (each skipped on older versions by its `Skip-Unless:` header). The KernelSU
   patches in [`patches/`](patches/) target code paths FinaSU has restructured, so they are not used.
   Every target also lists
   [`finasu-preinit-runner-16k-pages.patch`](patches/finasu-preinit-runner-16k-pages.patch), without
@@ -308,22 +309,32 @@ python avd-ksu.py patch --avd API35-GAPPS --variant bakasu --out baka-API35.img
 python avd-ksu.py start --avd API35-GAPPS --ramdisk baka-API35.img --cold
 ```
 
-Then install and open the BakaSU manager of the same version from BakaSU's
-[releases](https://github.com/Baka-SU/BakaSU/releases) (the `*-x86_64-release.apk` or the universal
-APK), and cold-boot again. BakaSU's newest release with manager APKs is the release candidate
-**v4.2.0-rc3** (the stable v4.1.0 tag has no binaries), so `bakasu-*` releases here are pre-releases
-too; `avd-ksu.py` picks the newest one. The module trusts BakaSU's (ReSukiSU's) manager key and, with
-multi-manager support, the official KernelSU manager as well.
+Then install and open the **BakaSU manager attached to the same `bakasu-*` release** (the
+`*-x86_64-release.apk` or the universal APK) and cold-boot again.
 
-On the 6.x kernels `bakasu` applies
-[`bakasu-x86_64-kcfi-icall-trampoline.patch`](patches/bakasu-x86_64-kcfi-icall-trampoline.patch), the
-BakaSU port of the kCFI call trampoline (19 call sites); A13/A14 use the same
-`x86_64-seccomp-skip.patch` / `x86_64-do_syscall_64-fallback.patch` as KernelSU.
+Which BakaSU: its last release candidate, **v4.2.0-rc3** (September; the stable v4.1.0 tag has no
+binaries), is months behind its `main` branch, and BakaSU's own README points users at `main` CI builds.
+So releases here are built from `main` too, tagged `bakasu-v<describe>`, e.g.
+`bakasu-v4.2.0-rc3-121-g6a9851e0`, and attach the manager that BakaSU's *Build Manager* CI built from
+that same commit (signed with BakaSU's release key; a newer manager than the module may expect a newer
+kernel interface, so use the attached one). They are pre-releases; `avd-ksu.py` picks the newest
+(`--version v4.2.0-rc3` still gets the rc3 build, whose manager is on BakaSU's release page). The module
+trusts BakaSU's manager key and, with multi-manager support, the official KernelSU manager as well.
+
+BakaSU logs `KernelSU: Initialized with driver version …` when its module loads (not KernelSU's
+`welcome to KernelSU …`); the GUI and `check-root.bat` count either as loaded.
+
+On the 6.x kernels `bakasu` applies its own port of the kCFI call trampoline:
+[`bakasu-main-x86_64-kcfi-icall-trampoline.patch`](patches/bakasu-main-x86_64-kcfi-icall-trampoline.patch)
+for `main` (23 call sites) or
+[`bakasu-x86_64-kcfi-icall-trampoline.patch`](patches/bakasu-x86_64-kcfi-icall-trampoline.patch) for
+rc3 (19); each one's `Skip-Unless:` header picks the source layout it fits. On A13/A14 rc3 uses
+`x86_64-seccomp-skip.patch` / `x86_64-do_syscall_64-fallback.patch` like KernelSU; `main` already has both.
 
 ## Releases
 
 Each release corresponds to one upstream version and is tagged `<variant>-<version>`, e.g.
-`kernelsu-v3.3.1`, `kernelsu-next-v3.4.2`, `finasu-v1.7.0`, `bakasu-v4.2.0-rc3`. Assets:
+`kernelsu-v3.3.1`, `kernelsu-next-v3.4.2`, `finasu-v1.8.0`, `bakasu-v4.2.0-rc3-121-g6a9851e0`. Assets:
 
 | Asset | Content |
 | :--- | :--- |
@@ -418,10 +429,12 @@ checks:
 | :--- | :--- |
 | Boot | both boots reach `sys.boot_completed=1` (no boot loop or panic) |
 | Root | `su -c id` from `adb shell` gives `uid=0` |
-| Manager | `/data/adb/ksud` is installed and runs (the manager installs it only when the module trusts its signature; on 16 KB images `avd-ksu.py ksud` does) |
+| Manager | `/data/adb/ksud` is installed and runs (the manager installs it only when the module trusts its signature; on 16 KB images `avd-ksu.py ksud` does), and the manager's home screen (read with `uiautomator`) does not say *Not installed* / *Unsupported* |
 | SUSFS | `kernelsu-next-susfs` only: `avd-ksu.py susfs` installs and loads the SUSFS module |
 
-A documented limitation would be reported as *known* instead of failing; none is left. Releases'
+With **host: windows** the ramdisk is patched on a Windows runner instead, by `avd-ksu.py` with the
+release's `ksud.exe` exactly as on a Windows PC, and the Linux job boots that ramdisk. A documented
+limitation would be reported as *known* instead of failing; none is left. Releases'
 scripts can be refreshed without a rebuild with **Update release scripts** (`update-release-scripts.yml`).
 
 Last run (2026-11-23, the published releases `kernelsu-v3.3.1`, `kernelsu-next-v3.4.2`,
