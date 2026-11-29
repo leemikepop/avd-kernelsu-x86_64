@@ -365,11 +365,19 @@ def cmd_patch(a):
                "-m", str(ko), "-i", str(ksuinit), "--kmi", t["kmi"], "-o", tmp, "--out-name", "patched.img"]
         if a.allow_shell:
             cmd.append("--allow-shell")
-        print("$ " + " ".join(cmd))
-        r = subprocess.run(cmd)
+        print("$ " + " ".join(cmd), flush=True)
+        # Capture and re-print ksud's output: on Windows a console child's output can get lost, and
+        # a crash (an NTSTATUS exit code) prints nothing at all.
+        r = subprocess.run(cmd, capture_output=True)
+        for stream in (r.stdout, r.stderr):
+            text = stream.decode("utf-8", "replace").strip()
+            if text:
+                print(text, flush=True)
         out = Path(tmp) / "patched.img"
         if r.returncode != 0 or not out.exists():
-            die("ksud boot-patch failed (a Magisk-patched ramdisk needs its original; see README)")
+            code = r.returncode
+            why = f"exit code {code}" + (f" (0x{code & 0xFFFFFFFF:08X})" if code < 0 or code > 255 else "")
+            die(f"ksud boot-patch failed: {why} (a Magisk-patched ramdisk needs its original; see README)")
         if a.out:
             shutil.copy2(out, a.out)
             print(f"\nwrote {a.out}\nNext steps:\n"
