@@ -15,6 +15,8 @@
 #          manager  boot 2: /data/adb/ksud exists and runs
 #          susfs    kernelsu-next-susfs only: `avd-ksu.py susfs` installs and loads the module
 # Variant "stock" boots the unpatched image once (a baseline for the harness itself).
+# PATCHED_RAMDISK + PATCH_LOG: boot a ramdisk that avd-ksu.py patched elsewhere (e.g. on Windows
+# with the release's ksud.exe) instead of patching here; PATCH_LOG is that run's output.
 # Logs go to $OUT (default ./boot-test-out); $OUT/result.md gets one Markdown table row.
 # Needs: KVM, $ANDROID_SDK_ROOT with emulator + platform-tools, jq, curl, unzip, gh (GH_TOKEN).
 set -euo pipefail
@@ -149,11 +151,17 @@ EOF
 RAMDISK=()
 if [ "$VARIANT" = stock ]; then
   VER=-
+elif [ -n "${PATCHED_RAMDISK:-}" ]; then
+  cp "$PATCHED_RAMDISK" "$OUT/patched.img"; tr -d '\r' < "$PATCH_LOG" > "$OUT/patch.log"
+  echo "== ramdisk patched elsewhere:"; cat "$OUT/patch.log"
+  NOTES+=("patched on ${PATCHED_ON:-another host}")
 else
   args=(patch --avd t --variant "$VARIANT" --out "$OUT/patched.img" --allow-shell)
   [ -n "$VERSION" ] && args+=(--version "$VERSION")
   [ -n "$PS16K" ] && [ "$VARIANT" = kernelsu-next-susfs ] && args+=(--force)
   python3 "$ROOT/avd-ksu.py" "${args[@]}" 2>&1 | tee "$OUT/patch.log"
+fi
+if [ "$VARIANT" != stock ]; then
   TAG_REL=$(sed -n "s/^release: \($VARIANT-v[^ ]*\) .*/\1/p" "$OUT/patch.log" | head -1)
   VER=${TAG_REL#"$VARIANT"-}
   grep -q "target $TARGET " "$OUT/patch.log" || fail boot "avd-ksu.py matched another target"
@@ -177,7 +185,9 @@ case $VARIANT in
   kernelsu) gh release download "$VER" -R tiann/KernelSU -p '*.apk' -D "$OUT/mgr" ;;
   kernelsu-next) gh release download "$VER" -R KernelSU-Next/KernelSU-Next -p '*.apk' -D "$OUT/mgr" ;;
   finasu) gh release download "$VER" -R LyraVoid/FinaSU -p '*.apk' -D "$OUT/mgr" ;;
-  bakasu) gh release download "$VER" -R Baka-SU/BakaSU -p '*.apk' -D "$OUT/mgr" ;;
+  # BakaSU branch builds attach the manager its CI built from the same commit; tags use upstream's.
+  bakasu) if [[ "$VER" == *-g* ]]; then gh release download "$TAG_REL" -R "$REPO" -p '*.apk' -D "$OUT/mgr"
+          else gh release download "$VER" -R Baka-SU/BakaSU -p '*.apk' -D "$OUT/mgr"; fi ;;
   kernelsu-next-susfs) gh release download "$TAG_REL" -R "$REPO" -p '*.apk' -D "$OUT/mgr" ;;
 esac
 apks=$(find "$OUT/mgr" -name '*.apk' | grep -vi debug | sort || true)
@@ -222,6 +232,18 @@ ksud=; [ "${R[root]}" = pass ] && ksud=$(rootsh 'test -x /data/adb/ksud && /data
 echo "boot 2 ksud: ${ksud:-missing} (manager $pkg)" | tee -a "$OUT/checks.log"
 open_manager "$pkg" >/dev/null || true
 "${ADB[@]}" exec-out screencap -p > "$OUT/manager-boot2.png" 2>/dev/null || true
+# What the manager's home screen says (the text a user reads: "Working", "Not installed", ...).
+ui=""
+for _ in 1 2 3; do
+  "${ADB[@]}" shell uiautomator dump /sdcard/avd-ui.xml >/dev/null 2>&1 || true
+  ui=$("${ADB[@]}" exec-out cat /sdcard/avd-ui.xml 2>/dev/null | grep -o ' text="[^"]*"' | sed 's/^ text="//; s/"$//' \
+       | grep -v '^$' | head -30 | paste -sd '|' - || true)
+  [ -n "$ui" ] && break; sleep 5
+done
+echo "boot 2 manager screen: ${ui:-(no text)}" | tee -a "$OUT/checks.log"
+if grep -qiE "not installed|unsupported|未安装|不支持" <<<"$ui"; then
+  fail manager "manager screen: ${ui:0:120}"
+fi
 if [ -n "$ksud" ]; then
   R[manager]=pass; NOTES+=("${ksud#ksud }")
 elif [ -n "$KNOWN_16K" ]; then

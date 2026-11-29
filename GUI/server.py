@@ -47,8 +47,13 @@ SERIAL_RE = re.compile(r"^[A-Za-z0-9.:_-]{1,64}$")
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$")
 FILE_RE = re.compile(r"^[A-Za-z0-9._-]{1,200}\.img$")
 MAX_UPLOAD = 512 << 20
-MANAGER_PACKAGES = ("me.yuki.fina", "me.yuki.fina.pr", "me.weishu.kernelsu", "com.rifsxd.ksunext")
+MANAGER_PACKAGES = ("me.yuki.fina", "me.yuki.fina.pr", "me.weishu.kernelsu", "com.rifsxd.ksunext",
+                    "com.resukisu.resukisu")
 # Kernel log lines ("[    1.071694] ...") about KernelSU, its preinit and panics.
+# The module's "loaded" line: KernelSU / KernelSU-Next / FinaSU ("welcome to KernelSU version ...",
+# older "Hello, KernelSU"), BakaSU ("KernelSU: Initialized with driver version ...").
+MODULE_LOADED_RE = re.compile(r"Hello, KernelSU|welcome to KernelSU|KernelSU: KernelSU version|"
+                              r"KernelSU: Initialized with driver version")
 KLOG_MARKER_RE = re.compile(r"^\[\s*\d+\.\d+\].*(ksuinit|KernelSU|kernelsu:|preinit|Kernel panic|exitcode=)")
 
 if os.name == "nt":
@@ -501,7 +506,7 @@ def emulator_log(avd, lines=400):
     cur = EMUS.get(avd)
     return {"avd": avd, "size": size, "tail": all_lines[-lines:], "markers": marks[-200:],
             "panic": any("Kernel panic" in l for l in marks),
-            "module_loaded": any("Hello, KernelSU" in l or "KernelSU: KernelSU version" in l for l in marks),
+            "module_loaded": any(MODULE_LOADED_RE.search(l) for l in marks),
             "running": bool(cur and cur["proc"].poll() is None)}
 
 

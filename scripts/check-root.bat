@@ -85,7 +85,7 @@ goto :wait
 rem The module hides itself from /sys/module and lsmod once loaded, so the kernel log is the
 rem place to see that it loaded.
 call :hdr "kernel log: KernelSU / preinit / panic lines (module loaded at boot?)"
-findstr /i /c:"Hello, KernelSU" /c:"KernelSU: KernelSU version" /c:"preinit" /c:"Kernel panic" /c:"exitcode=" "%KLOG%" >> "%LOG%" 2>&1
+findstr /i /c:"Hello, KernelSU" /c:"welcome to KernelSU" /c:"KernelSU: KernelSU version" /c:"Initialized with driver version" /c:"preinit" /c:"Kernel panic" /c:"exitcode=" "%KLOG%" >> "%LOG%" 2>&1
 
 call :hdr "root: su -c id (expect uid=0 ... context=u:r:ksu:s0)"
 "%ADB%" shell su -c id >> "%LOG%" 2>&1

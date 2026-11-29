@@ -15,7 +15,7 @@ on:
         options: [kernelsu, kernelsu-next, kernelsu-next-susfs, finasu, bakasu]
         default: kernelsu
       version:
-        description: Upstream release tag (vX.Y.Z or vX.Y.Z-rcN, e.g. v1.7.0 for finasu, v4.2.0-rc3 for bakasu); for kernelsu-next-susfs the fork branch or commit (e.g. susfs-x64-avd)
+        description: Upstream release tag (vX.Y.Z or vX.Y.Z-rcN, e.g. v1.8.0 for finasu); for kernelsu-next-susfs the fork branch or commit (e.g. susfs-x64-avd); for bakasu a tag or a branch/commit (e.g. main)
         required: true
       prerelease:
         type: boolean
@@ -43,12 +43,27 @@ jobs:
           ref: ${{ inputs.version }}
           path: fork
           fetch-depth: 0
+      # BakaSU: a branch or commit (its README points users at main CI builds) is released as
+      # vX.Y.Z[-rcN]-N-gHASH with the manager APK its CI built from that commit.
+      - if: inputs.variant == 'bakasu'
+        uses: actions/checkout@v4
+        with:
+          repository: Baka-SU/BakaSU
+          ref: ${{ inputs.version }}
+          path: baka
+          fetch-depth: 0
       - id: v
         env:
           VARIANT: ${{ inputs.variant }}
           VERSION: ${{ inputs.version }}
         run: |
-          if [ "$VARIANT" = kernelsu-next-susfs ]; then
+          if [ "$VARIANT" = bakasu ] && ! [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?$ ]]; then
+            sha=$(git -C baka rev-parse HEAD)
+            ver=v$(git -C baka describe --tags --always HEAD | sed 's/^v//')
+            [[ "$ver" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?-[0-9]+-g[0-9a-f]+$ ]] || { echo "::error::unexpected describe '$ver'"; exit 1; }
+            echo "ref=$sha" >> "$GITHUB_OUTPUT"; echo "version=$ver" >> "$GITHUB_OUTPUT"; echo "base=$sha" >> "$GITHUB_OUTPUT"
+            echo "bakasu $VERSION = $sha -> $ver"
+          elif [ "$VARIANT" = kernelsu-next-susfs ]; then
             # Upstream tags for `git describe`, upstream dev for the base commit whose official
             # manager build is attached.
             git -C fork fetch -q --tags https://github.com/KernelSU-Next/KernelSU-Next +refs/heads/dev:refs/remotes/upstream/dev
@@ -140,6 +155,19 @@ jobs:
             [ -n "$apk" ] || { echo "::error::no manager APK found"; exit 1; }
             cp "$apk" release/
           fi
+          if [ "$VARIANT" = bakasu ] && [[ "$V" == *-g* ]]; then
+            # Branch build: no upstream release has its manager. Attach the official manager that
+            # BakaSU's "Build Manager" CI built from this commit (signed with BakaSU's release key).
+            run=$(gh run list -R Baka-SU/BakaSU -w "Build Manager" -c "$REF" -s success -L 1 \
+                  --json databaseId -q '.[0].databaseId' || true)
+            [ -n "$run" ] || { echo "::error::no successful Build Manager run of Baka-SU/BakaSU for $REF; pick a commit that has one"; exit 1; }
+            gh run download "$run" -R Baka-SU/BakaSU -n Manager-release -D mgr
+            ls -la mgr
+            apks=$(ls mgr/*.apk | grep -E 'x86_64|universal' || ls mgr/*.apk)
+            [ -n "$apks" ] || { echo "::error::no manager APK in run $run"; exit 1; }
+            cp $apks release/
+            echo "ci $run" > manager-source.txt
+          fi
           ls release/ksud-*-x86_64-pc-windows-gnu.exe release/ksuinit-x86_64-* >/dev/null
           (cd release && sha256sum * > SHA256SUMS)
           cat release/SHA256SUMS
@@ -196,7 +224,10 @@ jobs:
               echo "- 16 KB page-size images (API 35, 36.0, 37.1, 37.2 \`_ps16k\`): the attached manager's \`libksud.so\` is 4 KB aligned and cannot install \`/data/adb/ksud\`. After the first boot run \`python avd-ksu.py ksud --variant ${VARIANT} --version ${V}\` (installs the attached 16 KB aligned \`ksud-*-x86_64-linux-android\`), cold-boot again, then install SUSFS as above."
               echo "- Preview builds from a fork branch: not reviewed upstream. See the [README](https://github.com/$GITHUB_REPOSITORY#preview-kernelsu-next--susfs-kernelsu-next-susfs)."
             else
-              if [ "$VARIANT" = bakasu ]; then
+              if [ "$VARIANT" = bakasu ] && [[ "$V" == *-g* ]]; then
+                read -r _ run < manager-source.txt
+                echo "**Built from BakaSU \`main\`** ([$UP@${UP_SHA:0:12}](https://github.com/$UP/tree/$UP_SHA)), newer than its last release candidate. Install the attached manager \`$(cd release && ls *.apk | head -1)\`: the official BakaSU CI build of the same commit ([run $run](https://github.com/$UP/actions/runs/$run)), signed with BakaSU's release key. The module also trusts the official KernelSU manager (multi-manager support)."
+              elif [ "$VARIANT" = bakasu ]; then
                 echo "Install the matching BakaSU ${V} manager APK (\`*-x86_64-release.apk\`) from the upstream release [$UP@$V](https://github.com/$UP/releases/tag/$V). The module also trusts the official KernelSU manager (multi-manager support)."
               else
                 echo "Install the matching ${VARIANT} ${V} manager APK from the upstream release."
@@ -226,7 +257,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.variant }}-${{ needs.check.outputs.version }}
           # Upstream release candidates (vX.Y.Z-rcN) are published as pre-releases too.
-          PRERELEASE: ${{ inputs.prerelease || inputs.variant == 'kernelsu-next-susfs' || contains(needs.check.outputs.version, '-rc') }}
+          PRERELEASE: ${{ inputs.prerelease || inputs.variant == 'kernelsu-next-susfs' || contains(needs.check.outputs.version, '-rc') || contains(needs.check.outputs.version, '-g') }}
           RECREATE: ${{ inputs.recreate }}
         run: |
           flags=(); [ "$PRERELEASE" = true ] && flags+=(--prerelease)

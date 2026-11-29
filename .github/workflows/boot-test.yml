@@ -17,6 +17,11 @@ on:
       target:
         description: Target id(s) from avd-targets.json, comma-separated, or "all"
         default: all
+      host:
+        description: Where avd-ksu.py patches the ramdisk (windows = the release's ksud.exe on a Windows runner)
+        type: choice
+        options: [linux, windows]
+        default: linux
 
 permissions:
   contents: read
@@ -49,9 +54,50 @@ jobs:
           echo "matrix=$m" >> "$GITHUB_OUTPUT"
           jq . <<<"$m"
 
-  boot:
+  # host=windows: patch on Windows with the release's ksud.exe, like avd-ksu.py on a Windows PC;
+  # the boot job below then boots that ramdisk.
+  patch-windows:
+    if: inputs.host == 'windows' && inputs.variant != 'stock'
     needs: setup
-    name: ${{ matrix.variant }} / ${{ matrix.target }}
+    name: patch on Windows - ${{ matrix.variant }} / ${{ matrix.target }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix: ${{ fromJSON(needs.setup.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: System image (kernel and ramdisk only)
+        shell: bash
+        run: |
+          read -r base probe < <(python -c "import json; d = json.load(open('.github/avd-targets.json')); t = [t for t in d['targets'] if t['id'] == '${{ matrix.target }}'][0]; print(d['image_base_url'], t['probe_image'])")
+          curl -fsSL --retry 3 -o img.zip "$base$probe"
+          python -c "import zipfile; z = zipfile.ZipFile('img.zip'); [z.extract(n, 'img') for n in z.namelist() if n.rsplit('/', 1)[-1] in ('kernel-ranchu', 'ramdisk.img', 'kernel_cmdline.txt', 'source.properties')]"
+          rm img.zip; ls -la img/*
+      - name: Patch with avd-ksu.py and the Windows ksud.exe
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.variant != 'all' && inputs.version || '' }}
+        run: |
+          args=(patch --image-dir img/x86_64 --variant "${{ matrix.variant }}" --out patched.img --allow-shell)
+          [ -n "$VERSION" ] && args+=(--version "$VERSION")
+          grep -qs page_shift=14 img/x86_64/kernel_cmdline.txt && [ "${{ matrix.variant }}" = kernelsu-next-susfs ] && args+=(--force)
+          python avd-ksu.py "${args[@]}" 2>&1 | tee patch.log
+          test -s patched.img
+          # avd-ksu.py names the target it matched; the boot job checks it like its own patch.
+          python -c "import sys; sys.exit(0 if 'target ${{ matrix.target }} ' in open('patch.log').read() else 1)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: winpatch-${{ matrix.variant }}-${{ matrix.target }}
+          path: |
+            patched.img
+            patch.log
+
+  boot:
+    needs: [setup, patch-windows]
+    if: always() && needs.setup.result == 'success'
+    name: ${{ matrix.variant }} / ${{ matrix.target }}${{ inputs.host == 'windows' && ' (patched on Windows)' || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
     strategy:
@@ -72,13 +118,29 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator platform-tools > /dev/null
           "$ANDROID_HOME/emulator/emulator" -version | head -1
+      - name: Ramdisk patched on Windows
+        if: inputs.host == 'windows' && inputs.variant != 'stock'
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: winpatch-${{ matrix.variant }}-${{ matrix.target }}
+          path: ${{ runner.temp }}/winpatch
       - name: Boot test
         env:
+          PATCHED_RAMDISK: ${{ inputs.host == 'windows' && inputs.variant != 'stock' && format('{0}/winpatch/patched.img', runner.temp) || '' }}
+          PATCH_LOG: ${{ runner.temp }}/winpatch/patch.log
+          PATCHED_ON: Windows
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
           OUT: ${{ runner.temp }}/out
           VERSION: ${{ inputs.variant != 'all' && inputs.version || '' }}
-        run: scripts/ci-boot-test.sh "${{ matrix.target }}" "${{ matrix.variant }}" "$VERSION"
+        run: |
+          if [ -n "$PATCHED_RAMDISK" ] && [ ! -s "$PATCHED_RAMDISK" ]; then
+            echo "::error::patching on Windows failed (see the patch-windows job)"
+            mkdir -p "$OUT"; echo "| ${{ matrix.variant }} | ? | ${{ matrix.target }} | ❌ | – | – | – | patching on Windows failed |" > "$OUT/result.md"
+            exit 1
+          fi
+          scripts/ci-boot-test.sh "${{ matrix.target }}" "${{ matrix.variant }}" "$VERSION"
       - if: always()
         uses: actions/upload-artifact@v4
         with:

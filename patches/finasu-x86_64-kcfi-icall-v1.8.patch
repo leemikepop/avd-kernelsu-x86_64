@@ -1,0 +1,43 @@
+FinaSU v1.8.x add-on to finasu-x86_64-kcfi-icall-trampoline.patch and -v1.6.patch (apply after them).
+
+v1.8 resolves cap_capable, audit_log_n_untrustedstring and security_validate_transition at
+runtime and calls them from the __nocfi SELinux setxattr hook; route those calls through
+KSU_ICALL (see kernel/infra/icall.h). Older versions call them directly, so it is skipped there.
+
+Skip-Unless: kernel/feature/selinux_hide.c cap_capable_fn
+
+diff --git a/kernel/feature/selinux_hide.c b/kernel/feature/selinux_hide.c
+index 010c1dd..5eebcaf 100644
+--- a/kernel/feature/selinux_hide.c
++++ b/kernel/feature/selinux_hide.c
+@@ -106,10 +106,10 @@ static write_op_fn orig_context_write, orig_access_write;
+ 
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 6, 0)
+ #define ksu_security_bounded_transition_compat(...) security_bounded_transition(__VA_ARGS__)
+-#define ksu_security_validate_transition_compat(...) security_validate_transition_fn(__VA_ARGS__)
++#define ksu_security_validate_transition_compat(...) KSU_ICALL(security_validate_transition_fn, __VA_ARGS__)
+ #else
+ #define ksu_security_bounded_transition_compat(...) security_bounded_transition(&selinux_state, __VA_ARGS__)
+-#define ksu_security_validate_transition_compat(...) security_validate_transition_fn(&selinux_state, __VA_ARGS__)
++#define ksu_security_validate_transition_compat(...) KSU_ICALL(security_validate_transition_fn, &selinux_state, __VA_ARGS__)
+ #endif
+ 
+ #if LINUX_VERSION_CODE < KERNEL_VERSION(6, 18, 0)
+@@ -347,7 +347,7 @@ static int __nocfi my_inode_setxattr(struct dentry *dentry, const char *name, co
+         goto call_orig;
+ 
+     // Keep native force parsing for callers with CAP_MAC_ADMIN
+-    if (!cap_capable_fn || !cap_capable_fn(current_cred(), &init_user_ns, CAP_MAC_ADMIN, CAP_OPT_NOAUDIT))
++    if (!cap_capable_fn || !KSU_ICALL(cap_capable_fn, current_cred(), &init_user_ns, CAP_MAC_ADMIN, CAP_OPT_NOAUDIT))
+         goto call_orig;
+ 
+     sbsec = ksu_selinux_superblock(inode->i_sb);
+@@ -397,7 +397,7 @@ static int __nocfi my_inode_setxattr(struct dentry *dentry, const char *name, co
+         ab = audit_log_start(audit_context(), GFP_ATOMIC, AUDIT_SELINUX_ERR);
+         if (ab) {
+             audit_log_format(ab, "op=setxattr invalid_context=");
+-            audit_log_n_untrustedstring_fn(ab, value, audit_size);
++            KSU_ICALL(audit_log_n_untrustedstring_fn, ab, value, audit_size);
+             audit_log_end(ab);
+         }
+     }

@@ -103,10 +103,12 @@
         "finasu": [
           "finasu-x86_64-kcfi-icall-trampoline.patch",
           "finasu-x86_64-kcfi-icall-v1.6.patch",
+          "finasu-x86_64-kcfi-icall-v1.8.patch",
           "finasu-preinit-runner-16k-pages.patch"
         ],
         "bakasu": [
-          "bakasu-x86_64-kcfi-icall-trampoline.patch"
+          "bakasu-x86_64-kcfi-icall-trampoline.patch",
+          "bakasu-main-x86_64-kcfi-icall-trampoline.patch"
         ]
       }
     },
@@ -129,10 +131,12 @@
         "finasu": [
           "finasu-x86_64-kcfi-icall-trampoline.patch",
           "finasu-x86_64-kcfi-icall-v1.6.patch",
+          "finasu-x86_64-kcfi-icall-v1.8.patch",
           "finasu-preinit-runner-16k-pages.patch"
         ],
         "bakasu": [
-          "bakasu-x86_64-kcfi-icall-trampoline.patch"
+          "bakasu-x86_64-kcfi-icall-trampoline.patch",
+          "bakasu-main-x86_64-kcfi-icall-trampoline.patch"
         ]
       }
     },
@@ -155,10 +159,12 @@
         "finasu": [
           "finasu-x86_64-kcfi-icall-trampoline.patch",
           "finasu-x86_64-kcfi-icall-v1.6.patch",
+          "finasu-x86_64-kcfi-icall-v1.8.patch",
           "finasu-preinit-runner-16k-pages.patch"
         ],
         "bakasu": [
-          "bakasu-x86_64-kcfi-icall-trampoline.patch"
+          "bakasu-x86_64-kcfi-icall-trampoline.patch",
+          "bakasu-main-x86_64-kcfi-icall-trampoline.patch"
         ]
       }
     },
@@ -181,10 +187,12 @@
         "finasu": [
           "finasu-x86_64-kcfi-icall-trampoline.patch",
           "finasu-x86_64-kcfi-icall-v1.6.patch",
+          "finasu-x86_64-kcfi-icall-v1.8.patch",
           "finasu-preinit-runner-16k-pages.patch"
         ],
         "bakasu": [
-          "bakasu-x86_64-kcfi-icall-trampoline.patch"
+          "bakasu-x86_64-kcfi-icall-trampoline.patch",
+          "bakasu-main-x86_64-kcfi-icall-trampoline.patch"
         ]
       }
     },
@@ -207,10 +215,12 @@
         "finasu": [
           "finasu-x86_64-kcfi-icall-trampoline.patch",
           "finasu-x86_64-kcfi-icall-v1.6.patch",
+          "finasu-x86_64-kcfi-icall-v1.8.patch",
           "finasu-preinit-runner-16k-pages.patch"
         ],
         "bakasu": [
-          "bakasu-x86_64-kcfi-icall-trampoline.patch"
+          "bakasu-x86_64-kcfi-icall-trampoline.patch",
+          "bakasu-main-x86_64-kcfi-icall-trampoline.patch"
         ]
       }
     },
@@ -233,10 +243,12 @@
         "finasu": [
           "finasu-x86_64-kcfi-icall-trampoline.patch",
           "finasu-x86_64-kcfi-icall-v1.6.patch",
+          "finasu-x86_64-kcfi-icall-v1.8.patch",
           "finasu-preinit-runner-16k-pages.patch"
         ],
         "bakasu": [
-          "bakasu-x86_64-kcfi-icall-trampoline.patch"
+          "bakasu-x86_64-kcfi-icall-trampoline.patch",
+          "bakasu-main-x86_64-kcfi-icall-trampoline.patch"
         ]
       }
     },
@@ -259,10 +271,12 @@
         "finasu": [
           "finasu-x86_64-kcfi-icall-trampoline.patch",
           "finasu-x86_64-kcfi-icall-v1.6.patch",
+          "finasu-x86_64-kcfi-icall-v1.8.patch",
           "finasu-preinit-runner-16k-pages.patch"
         ],
         "bakasu": [
-          "bakasu-x86_64-kcfi-icall-trampoline.patch"
+          "bakasu-x86_64-kcfi-icall-trampoline.patch",
+          "bakasu-main-x86_64-kcfi-icall-trampoline.patch"
         ]
       }
     }

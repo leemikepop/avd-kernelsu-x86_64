@@ -32,7 +32,8 @@ const VARIANTS = {
   },
   bakasu: {
     label: "BakaSU",
-    manager: (v) => `https://github.com/Baka-SU/BakaSU/releases/tag/${v}`,
+    // Branch builds (vX.Y.Z-rcN-N-gHASH) attach the manager their commit's CI built.
+    manager: (v, rel) => /-g[0-9a-f]+$/.test(v) ? ((rel && rel.url) || "https://github.com/imkamaran/avd-kernelsu-x86_64-MultiSU/releases") : `https://github.com/Baka-SU/BakaSU/releases/tag/${v}`,
     note: "BakaSU (formerly ReSukiSU): KernelSU downstream with a built-in SUSFS tool and multi-manager support. Install the BakaSU manager of the same version (the x86_64 or universal APK); the official KernelSU manager also works.",
     ok16k: true,
   },

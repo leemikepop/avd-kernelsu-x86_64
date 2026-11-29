@@ -1,3 +1,8 @@
+BakaSU <= v4.2.0-rc3: kCFI-safe calls (KSU_ICALL trampoline, see kernel/infra/icall.h) for the
+unchecked indirect calls of the __nocfi functions, 19 call sites.
+
+Skip-Unless: kernel/feature/selinux_hide.c selinux_setprocattr_hook
+
 diff --git a/kernel/Kbuild b/kernel/Kbuild
 index ae6703f..c0ff289 100644
 --- a/kernel/Kbuild

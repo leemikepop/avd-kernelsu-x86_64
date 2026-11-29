@@ -119,19 +119,22 @@ def http_json(url):
         return json.load(r)
 
 
-VERSION_RE = r"v\d+(?:\.\d+)*(?:-rc\d+|-\d+-g[0-9a-f]+)?"   # v3.3.1, v4.2.0-rc3, v3.4.2-110-g2eed7e95
+# v3.3.1, v4.2.0-rc3, v3.4.2-110-g2eed7e95, v4.2.0-rc3-145-g6a9851e0
+VERSION_RE = r"v\d+(?:\.\d+)*(?:-rc\d+)?(?:-\d+-g[0-9a-f]+)?"
 
 
 def version_key(ver):
-    """Sort key: 'v4.2.0-rc3' < 'v4.2.0' < 'v4.2.0-5-gabc' (commits after the tag) < 'v4.2.1'."""
+    """Sort key: 'v4.2.0-rc3' < 'v4.2.0-rc3-5-gabc' < 'v4.2.0' < 'v4.2.0-5-gabc' < 'v4.2.1'."""
     m = re.match(r"v?(\d+(?:\.\d+)*)(.*)", ver)
     if not m:
         return ((), (-1,))
     main = tuple(int(p) for p in m.group(1).split("."))
     rest = m.group(2)
-    rc, after = re.match(r"-rc(\d+)$", rest), re.match(r"-(\d+)", rest)
-    tail = (1, 0) if not rest else (0, int(rc.group(1))) if rc else (1, int(after.group(1))) if after else (-1,)
-    return main, tail
+    m = re.match(r"(?:-rc(\d+))?(?:-(\d+)-g[0-9a-f]+)?$", rest)
+    if not m:
+        return main, (-1,)
+    rc, after = m.group(1), int(m.group(2) or 0)
+    return main, ((0, int(rc), after) if rc else (1, after))
 
 
 def repo_for(variant):
@@ -237,6 +240,8 @@ def manager_name(variant):
 
 
 def manager_hint(variant, version):
+    if variant == "bakasu" and "-g" in version:
+        return f"the BakaSU manager APK attached to the {variant}-{version} release"
     if variant == SUSFS_VARIANT:
         return (f"the KernelSU Next manager APK attached to the {variant}-{version} release, "
                 f"then `python avd-ksu.py susfs --version {version}` with the AVD running")
