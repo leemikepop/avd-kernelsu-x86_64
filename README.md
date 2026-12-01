@@ -19,15 +19,20 @@ named in that kernel's Android CI build manifest, with the kernel's own config (
 
 | AVD | Kernel | Build ID |
 | :--- | :--- | :--- |
-| Android 13 (API 33) | `5.15.119-android13-8` | 10871489 |
+| Android 13 (API 33, API 33-ext5) | `5.15.119-android13-8` | 10871489 |
+| Android 13 (API 33-ext4) | `5.15.41-android13-8` | 8747247 |
 | Android 14 (API 34) | `6.1.23-android14-4` | 9964412 |
-| Android 15 (API 35) | `6.6.30-android15-8` | 11987101 |
+| Android 15 (API 35, API 35-ext14) | `6.6.30-android15-8` | 11987101 |
+| Android 15 (API 35-ext15, API 35 16 KB page size) | `6.6.50-android15-8` | 12525588 |
 | Android 16 (API 36.0) | `6.6.66-android15-8` | 13070261 |
+| Android 16 (API 36.0, 16 KB page size) | `6.6.66-android15-8` | 13812146 |
 | Android 16 QPR (API 36.1) | `6.12.38-android16-5` | 13996879 |
 | Android 17 (API 37.0), and API 37.2 16 KB page size | `6.12.81-android16-6` | 16167562 |
 | Android 17 (API 37.1, 16 KB page size) | `6.12.69-android16-6` | 15053784 |
 
-The 16 KB images (`google_apis_playstore_ps16k`) boot the same kernel binary with `page_shift=14`.
+The 16 KB images (`google_apis_playstore_ps16k`) boot an x86_64 kernel with `page_shift=14`. From
+API 36.1 on that is the same binary as the 4 KB image's; API 35 and 36.0 have their own builds, listed
+above.
 **KernelSU-Next v3.4.2 does not work on 16 KB images**: its manager APK ships `libksud.so` (the
 `/data/adb/ksud` binary) without 16 KB-aligned LOAD segments, so ksud is never installed. The module itself
 loads fine. KernelSU v3.3.1 works on 16 KB images.
@@ -209,6 +214,10 @@ applies in reverse and is skipped.
   `noinline __nocfi` trampoline, `ksu_icall8()`, whose call has fixed bytes in front of it.
 
 ## Adding an AVD kernel
+
+`python scripts/check_images.py` reads the kernel release of every current x86_64 Play Store image
+(API 33 and later) from Google's sys-img repository, fetching only each zip's `kernel-ranchu`, and lists
+the ones no target covers.
 
 1. Add an entry to `.github/avd-targets.json`: `kernel_release` and `build_id` from
    `python avd-ksu.py list`, `kmi`, and `probe_image` (zip name in Google's
