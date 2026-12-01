@@ -168,6 +168,9 @@ jobs:
           - { triple: aarch64-unknown-linux-musl, os: ubuntu-latest }
           - { triple: x86_64-apple-darwin, os: macos-latest }
           - { triple: aarch64-apple-darwin, os: macos-latest }
+          # On-device ksud for 16 KB page-size images: the KernelSU-Next manager's libksud.so is
+          # 4 KB aligned and cannot run there; `avd-ksu.py ksud` installs this one instead.
+          - { triple: x86_64-linux-android, os: ubuntu-latest }
     runs-on: ${{ matrix.os }}
     name: ksud (${{ matrix.triple }})
     steps:
@@ -189,10 +192,20 @@ jobs:
           fi
       - name: Build ksud
         run: |
+          # 16 KB LOAD alignment (it loads on 4 KB kernels too); cross passes RUSTFLAGS through.
+          if [ "${{ matrix.triple }}" = x86_64-linux-android ]; then export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"; fi
           CROSS_NO_WARNINGS=0 cross build --target ${{ matrix.triple }} --release --manifest-path ./userspace/ksud/Cargo.toml
           mkdir -p dist
           ext=""; [ "${{ matrix.triple }}" = x86_64-pc-windows-gnu ] && ext=.exe
           cp "userspace/ksud/target/${{ matrix.triple }}/release/ksud$ext" "dist/ksud-${{ matrix.triple }}$ext"
+          if [ "${{ matrix.triple }}" = x86_64-linux-android ]; then
+            aligns=$(readelf -lW "dist/ksud-${{ matrix.triple }}" | awk '$1 == "LOAD" { print $NF }')
+            [ -n "$aligns" ] || { echo "::error::no LOAD segments in the android ksud"; exit 1; }
+            for a in $aligns; do
+              [ $((a)) -ge 16384 ] || { echo "::error::android ksud LOAD align $a < 16 KB"; exit 1; }
+            done
+            echo "android ksud: LOAD segments aligned to $(echo $aligns | tr '\n' ' ')"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: host-tools-ksud-${{ matrix.triple }}
