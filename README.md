@@ -33,9 +33,8 @@ named in that kernel's Android CI build manifest, with the kernel's own config (
 The 16 KB images (`google_apis_playstore_ps16k`) boot an x86_64 kernel with `page_shift=14`. From
 API 36.1 on that is the same binary as the 4 KB image's; API 35 and 36.0 have their own builds, listed
 above.
-**KernelSU-Next v3.4.2 does not work on 16 KB images**: its manager APK ships `libksud.so` (the
-`/data/adb/ksud` binary) without 16 KB-aligned LOAD segments, so ksud is never installed. The module itself
-loads fine. KernelSU v3.3.1 works on 16 KB images.
+KernelSU v3.3.1 works on 16 KB images as usual. KernelSU-Next needs one extra setup step there, see
+[KernelSU-Next on 16 KB images](#kernelsu-next-on-16-kb-images).
 
 x86_64 `google_apis_playstore` images at their latest SDK revision. Other variants of the same API level
 (`google_apis`, `default`, `*_ps16k`, `-extNN`) may ship a different kernel; `avd-ksu.py list` shows yours
@@ -96,10 +95,34 @@ Tips:
 - Always start the rooted AVD from the command line with `-ramdisk`; starting it from Android Studio's
   Device Manager boots the stock ramdisk (no root, nothing broken).
 - `adb shell su` is denied until you grant the Shell app in the manager. Add `--allow-shell` when
-  patching to allow it from the start (convenient for testing).
+  patching to allow it from the start (convenient for testing; KernelSU-Next on 16 KB images needs it
+  once, see below).
 - Re-run `patch` after updating the system image in SDK Manager: a new image revision can come with a
   new kernel, and `patch` refuses kernels it has no module for.
 - For Android 16 API 36.1 with LSPosed/Zygisk, give the AVD at least 4096 MB RAM.
+
+### KernelSU-Next on 16 KB images
+
+KernelSU-Next's manager APK ships `libksud.so` (the binary it installs as `/data/adb/ksud`) with 4 KB
+aligned LOAD segments, which cannot run on a 16 KB page-size image. Without `/data/adb/ksud` there is no
+`su`, no boot stages, and the manager cannot get root itself, so it cannot grant root to anything either.
+The releases therefore attach a 16 KB aligned build, `ksud-<variant>-<version>-x86_64-linux-android`,
+and `avd-ksu.py ksud` installs it from adb shell. That one step needs root for adb shell, i.e. a ramdisk
+patched with `--allow-shell`:
+
+```sh
+python avd-ksu.py patch --avd API37.1-GAPPS --variant kernelsu-next --allow-shell --out ksun-shell.img
+python avd-ksu.py patch --avd API37.1-GAPPS --variant kernelsu-next --out ksun.img
+emulator -avd API37.1-GAPPS -ramdisk ksun-shell.img -no-snapshot-load
+python avd-ksu.py ksud --variant kernelsu-next   # installs /data/adb/ksud (same --version as the patch)
+# close the emulator, then from now on:
+emulator -avd API37.1-GAPPS -ramdisk ksun.img -no-snapshot-load
+```
+
+After that, the manager works (Superuser and Module pages), apps can request root, and adb shell has no
+root again (`ksud` stays installed in `/data`). Keep using `ksun-shell.img` instead if you want
+`adb shell su`. The manager APK may still warn that it is not 16 KB compatible; it runs in the page-size
+compatibility mode.
 
 ### Alternative: patch the SDK ramdisk in place
 
@@ -148,7 +171,7 @@ as seen by an app, `uname` spoofing):
 | :--- | :--- |
 | A15 (API 35), A16 (API 36.0), A16 QPR (API 36.1), A17 (API 37.0) | everything works |
 | A13 (API 33), A14 (API 34) | root and SUSFS load, but only partial hiding: `stat`/`open`/`access`/`statx` return `ENOENT`, while `O_PATH` opens, `mkdir` (`EEXIST`) and directory listings still reveal the path. These kernels have no IBT, and SUSFS's x86_64 syscall hooks need an `endbr64`/`__fentry__` landing pad, so its opath, kstat and create layers stay off |
-| 16 KB images (API 37.1, API 37.2) | no root: the manager's `libksud.so` is only 4 KB aligned, so `/data/adb/ksud` is never installed (the same limitation as KernelSU-Next v3.4.2). The module loads and the AVD boots |
+| 16 KB images (API 35, 36.0, 37.1, 37.2) | works after the one-time `avd-ksu.py ksud --variant kernelsu-next-susfs` step of [KernelSU-Next on 16 KB images](#kernelsu-next-on-16-kb-images) (tested on API 36.0 16 KB: root, `susfs` install, autoload with a ramdisk without `--allow-shell`). `susfs` needs root for adb shell, so run it while booted from the `--allow-shell` ramdisk |
 
 ## Releases
 

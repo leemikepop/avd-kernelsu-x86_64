@@ -129,6 +129,8 @@ jobs:
             echo "$run" > manager-run.txt
           fi
           ls release/ksud-*-x86_64-pc-windows-gnu.exe release/ksuinit-x86_64-* >/dev/null
+          # KernelSU-Next variants: the 16 KB aligned on-device ksud for `avd-ksu.py ksud`.
+          if [ "$VARIANT" != kernelsu ]; then ls "release/ksud-${VARIANT}-${V}-x86_64-linux-android" >/dev/null; fi
           (cd release && sha256sum * > SHA256SUMS)
           cat release/SHA256SUMS
       - name: Release notes
@@ -177,10 +179,14 @@ jobs:
               echo
               echo "- A15, A16, A16 QPR and A17 (API 35, 36.0, 36.1, 37.0): root, SUSFS loading and hiding all work in testing."
               echo "- A13 and A14 (API 33, 34): root and SUSFS load, but hiding is partial: \`O_PATH\` opens, \`mkdir\` and directory listings still reveal a hidden path (no IBT landing pads for SUSFS's opath, kstat and create hooks on these kernels)."
-              echo "- 16 KB page-size images (API 37.1, 37.2): no root. The attached manager's \`libksud.so\` is 4 KB aligned, so \`/data/adb/ksud\` is never installed; the AVD still boots."
+              echo "- 16 KB page-size images (API 35, 36.0, 37.1, 37.2 \`_ps16k\`): the attached manager's \`libksud.so\` is 4 KB aligned and cannot install \`/data/adb/ksud\`. Install the attached 16 KB aligned \`ksud-${VARIANT}-${V}-x86_64-linux-android\` once with \`python avd-ksu.py ksud --variant ${VARIANT} --version ${V}\` from a ramdisk patched with \`--allow-shell\`, then cold-boot and install SUSFS as above ([README](https://github.com/$GITHUB_REPOSITORY#kernelsu-next-on-16-kb-images))."
               echo "- Preview builds from a fork branch: not reviewed upstream. See the [README](https://github.com/$GITHUB_REPOSITORY#preview-kernelsu-next--susfs-kernelsu-next-susfs)."
             else
               echo "Install the matching ${VARIANT} ${V} manager APK from the upstream release."
+              if [ "$VARIANT" = kernelsu-next ]; then
+                echo
+                echo "16 KB page-size images: the manager's \`libksud.so\` cannot run there. Install the attached 16 KB aligned \`ksud-${VARIANT}-${V}-x86_64-linux-android\` once with \`python avd-ksu.py ksud --version ${V}\` from a ramdisk patched with \`--allow-shell\`, then cold-boot (a ramdisk without \`--allow-shell\` works from then on). See the [README](https://github.com/$GITHUB_REPOSITORY#kernelsu-next-on-16-kb-images)."
+              fi
             fi
             echo
             echo "### Sources and licenses"

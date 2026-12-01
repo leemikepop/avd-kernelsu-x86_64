@@ -10,6 +10,7 @@ this repository's GitHub Releases, together with host ksud binaries.
   python avd-ksu.py restore --avd <name>
   python avd-ksu.py status --avd <name>
   python avd-ksu.py susfs  [--serial emulator-5554] [--version V] [--legacy] [--remove]   (kernelsu-next-susfs only)
+  python avd-ksu.py ksud   [--serial emulator-5554] [--variant kernelsu-next|kernelsu-next-susfs] [--version V]   (16 KB images)
 
 Standard library only. Python 3.8+.
 """
@@ -297,16 +298,33 @@ def cmd_patch(a):
     t = match_target(targets, rel)
     print(f"kernel {rel} -> target {t['id']} (KMI {t['kmi']})")
     cmdline = img / "kernel_cmdline.txt"
-    if a.variant.startswith("kernelsu-next") and cmdline.exists() and "page_shift=14" in cmdline.read_text():
-        which = "KernelSU-Next v3.4.2's manager" if a.variant == "kernelsu-next" else \
-            "The KernelSU-Next manager attached to this preview"
-        msg = (f"this is a 16 KB page-size image. {which} ships a ksud that is not 16 KB aligned, "
-               "so root will not activate (KernelSU works).")
-        if a.variant == SUSFS_VARIANT and not a.force:
-            die(msg + " Pass --force to patch it anyway.")
-        print(f"warning: {msg} Continuing anyway.")
-
     v = assets.version
+    ksud16k = None
+    if a.variant.startswith("kernelsu-next") and cmdline.exists() and "page_shift=14" in cmdline.read_text():
+        which = "KernelSU-Next's manager" if a.variant == "kernelsu-next" else \
+            "The KernelSU-Next manager attached to this preview"
+        if android_ksud_name(a.variant, v) in assets.files:
+            # The manager can neither install /data/adb/ksud nor grant root to Shell here (it has no
+            # root itself until ksud exists). `ksud` installs the release's 16 KB aligned build from
+            # adb shell, so that one step needs --allow-shell; afterwards the manager works.
+            ksud_cmd = f"python avd-ksu.py ksud --variant {a.variant} --version {v}"
+            if a.allow_shell:
+                ksud16k = (f"     16 KB image: then run `{ksud_cmd}`. Afterwards you can patch again\n"
+                           "     without --allow-shell to turn root for adb shell off; root stays installed.\n")
+            else:
+                ksud16k = (f"     16 KB image: {which} cannot install /data/adb/ksud here, and the step\n"
+                           "     that does needs root for adb shell. Patch once with --allow-shell, boot it,\n"
+                           f"     run `{ksud_cmd}`, then come back to this ramdisk.\n")
+            print(f"note: 16 KB page-size image. {which} ships a ksud that is not 16 KB aligned; "
+                  "`avd-ksu.py ksud` installs this release's 16 KB aligned one (see the steps below).")
+        else:
+            msg = (f"this is a 16 KB page-size image. {which} ships a ksud that is not 16 KB aligned, "
+                   "and this release has no 16 KB aligned ksud to replace it, so root will not activate "
+                   "(KernelSU works).")
+            if a.variant == SUSFS_VARIANT and not a.force:
+                die(msg + " Pass --force to patch it anyway.")
+            print(f"warning: {msg} Continuing anyway.")
+
     ko = Path(a.ko) if a.ko else assets.get(f"{t['id']}_{a.variant}-{v}_kernelsu.ko")
     triple, ext = host_triple()
     ksud = Path(a.ksud) if a.ksud else assets.get(f"ksud-{a.variant}-{v}-{triple}{ext}")
@@ -332,6 +350,7 @@ def cmd_patch(a):
             print(f"\nwrote {a.out}\nNext steps:\n"
                   f"  1. emulator -avd <name> -ramdisk \"{a.out}\" -no-snapshot-load\n"
                   f"  2. Install and open {manager_hint(a.variant, assets.version)}.\n"
+                  + (ksud16k or "") +
                   "  3. Close the emulator and start it again with the same command "
                   "(avoid in-guest reboot: Emulator 37.2.13 can crash on it).")
             return
@@ -345,7 +364,9 @@ def cmd_patch(a):
     print(f"\npatched {img / 'ramdisk.img'}\n"
           "Every AVD using this system image is affected. Next steps:\n"
           "  1. Cold boot the AVD (Device Manager > Cold Boot Now, or emulator -no-snapshot-load).\n"
-          f"  2. Install and open {manager_hint(a.variant, v)}, then close the emulator\n"
+          f"  2. Install and open {manager_hint(a.variant, v)}.\n"
+          + (ksud16k or "") +
+          "     Then close the emulator\n"
           "     and cold-boot it again (avoid in-guest reboot: Emulator 37.2.13 can crash on it).\n"
           "  3. Undo any time with: python avd-ksu.py restore --avd <name>")
 
@@ -353,6 +374,47 @@ def cmd_patch(a):
 def adb_cmd(serial):
     exe = sdk_root() / "platform-tools" / ("adb.exe" if os.name == "nt" else "adb")
     return [str(exe) if exe.exists() else "adb"] + (["-s", serial] if serial else [])
+
+
+def android_ksud_name(variant, version):
+    return f"ksud-{variant}-{version}-x86_64-linux-android"
+
+
+def cmd_ksud(a):
+    """Install the release's 16 KB aligned on-device ksud as /data/adb/ksud on a running AVD.
+    For KernelSU-Next on 16 KB page-size images, whose manager's libksud.so cannot run there:
+    without /data/adb/ksud there is no `su`, no boot stages, and the manager itself has no root.
+    adb shell must be allowed root, so the ramdisk needs --allow-shell for this step: this ksud asks
+    the kernel for root (`ksud debug su`) and copies itself into place (`ksud install`)."""
+    adb = adb_cmd(a.serial)
+
+    def run(*args):
+        r = subprocess.run(adb + list(args), capture_output=True, text=True)
+        if r.returncode != 0:
+            die(f"adb {' '.join(args)} failed: {(r.stderr or r.stdout).strip()}")
+        return r.stdout.replace("\r", "")
+
+    assets = Assets(a.variant, a.version, a.assets_dir)
+    name = android_ksud_name(a.variant, assets.version)
+    if name not in assets.files:
+        die(f"{a.variant} {assets.version} has no 16 KB aligned ksud ({name}); use a newer release")
+    tmp = "/data/local/tmp/avd-ksu"
+    run("shell", f"rm -rf {tmp} && mkdir -p {tmp}")
+    run("push", str(assets.get(name)), f"{tmp}/ksud")
+    # `ksud debug su` gets root through the kernel's GRANT_ROOT call (allowed for the shell when it
+    # is in the allowlist or allow_shell is set) and runs a root shell that reads the commands from
+    # stdin. Its `su` mode would not work: that expects the kernel to have escalated the exec of
+    # /system/bin/su already, which needs /data/adb/ksud to exist.
+    out = run("shell", f"chmod 755 {tmp}/ksud && "
+                       f"echo '{tmp}/ksud install && /data/adb/ksud --version' | {tmp}/ksud debug su 2>&1; "
+                       f"rc=$?; rm -rf {tmp}; echo rc=$rc").strip()
+    print(out)
+    if not out.endswith("rc=0"):
+        die("adb shell did not get root: patch the ramdisk with --allow-shell, start the emulator with "
+            "it, and run this again (until ksud is installed, the manager cannot grant root to Shell)")
+    print("installed /data/adb/ksud. Close the emulator and start it again (cold boot) so its boot "
+          "stages run; the manager and root for apps then work. You can now boot a ramdisk patched "
+          "without --allow-shell: ksud stays installed and root for adb shell goes off again.")
 
 
 def cmd_susfs(a):
@@ -380,7 +442,10 @@ def cmd_susfs(a):
     # release ksud ("3.4.2", "3.3.1") means the AVD runs a regular kernelsu.ko, which this
     # module was not built against.
     ksud_ver = run("shell", "su -c '/data/adb/ksud --version'").strip()
-    if not a.remove and not a.force and not re.search(r"-\d+-g[0-9a-f]+", ksud_ver):
+    # A dev build reports "3.4.2-100-ga6c81fa4", or only its commit ("2eed7e95") when built from a
+    # checkout without tags, like the preview's 16 KB ksud (`avd-ksu.py ksud`).
+    dev_build = re.search(r"-\d+-g[0-9a-f]+", ksud_ver) or re.match(r"(?:ksud )?[0-9a-f]{7,40}(?:\s|$)", ksud_ver)
+    if not a.remove and not a.force and not dev_build:
         die(f"/data/adb/ksud reports {ksud_ver!r}: this AVD looks rooted with a regular release. "
             f"Patch it with --variant {SUSFS_VARIANT} and install that release's manager, "
             "or pass --force.")
@@ -475,6 +540,12 @@ def main():
             p.add_argument("--assets-dir", help=argparse.SUPPRESS)  # local release assets (testing)
             p.add_argument("--ko", help=argparse.SUPPRESS)
             p.add_argument("--ksud", help=argparse.SUPPRESS)
+    p = sub.add_parser("ksud", help="install the release's 16 KB aligned ksud on a running KernelSU-Next AVD "
+                                    "(16 KB page-size images)")
+    p.add_argument("--serial", help="adb serial, e.g. emulator-5554 (default: the only device)")
+    p.add_argument("--variant", choices=("kernelsu-next", SUSFS_VARIANT), default="kernelsu-next")
+    p.add_argument("--version", help="release version (default: latest); use the one the AVD was patched with")
+    p.add_argument("--assets-dir", help=argparse.SUPPRESS)
     p = sub.add_parser("susfs", help="install the SUSFS guard LKM on a running kernelsu-next-susfs AVD")
     p.add_argument("--serial", help="adb serial, e.g. emulator-5554 (default: the only device)")
     p.add_argument("--avd", help="--legacy only: match the AVD's kernel-ranchu instead of `uname -r`")
@@ -489,7 +560,7 @@ def main():
     p.add_argument("--ko", help=argparse.SUPPRESS)
     a = ap.parse_args()
     {"list": cmd_list, "patch": cmd_patch, "restore": cmd_restore, "status": cmd_status,
-     "susfs": cmd_susfs}[a.cmd](a)
+     "susfs": cmd_susfs, "ksud": cmd_ksud}[a.cmd](a)
 
 
 if __name__ == "__main__":
