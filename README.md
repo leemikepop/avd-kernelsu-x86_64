@@ -199,8 +199,7 @@ applies in reverse and is skipped.
   only falls back to replacing `do_syscall_64` on kernels < 5.16, so the module loads but its syscall
   hooks never fire. The two files are the upstream commits themselves (tiann `02ffbd44`,
   KernelSU-Next `2d391b91`, which differ in one `CONFIG_X86_X32_ABI` condition), so each is skipped
-  automatically once a release contains it. See
-  [docs/notes/x86_64-syscall-hook-gap-6.1.md](docs/notes/x86_64-syscall-hook-gap-6.1.md).
+  automatically once a release contains it.
 - `x86_64-kcfi-icall-trampoline.patch` (A15, A16, A17; not upstream yet): on 6.2+ x86_64 kernels
   `module_finalize()` rewrites the four bytes after a `41 ba` / `eb 0c` found 14 bytes in front of
   any indirect call, taking it for the kCFI caller sequence. In front of a `__nocfi` call those bytes
