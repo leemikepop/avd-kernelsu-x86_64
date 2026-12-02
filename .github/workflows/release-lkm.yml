@@ -173,19 +173,19 @@ jobs:
               apk=$(cd release && ls *.apk)
               run=$(cat manager-run.txt)
               echo "Install the attached manager \`$apk\`: the official KernelSU-Next CI build ([run $run](https://github.com/KernelSU-Next/KernelSU-Next/actions/runs/$run)) of upstream \`dev\` at [\`${BASE:0:12}\`](https://github.com/KernelSU-Next/KernelSU-Next/commit/$BASE), the commit this branch is based on. KernelSU-Next v3.4.2's manager does not match this kernel module."
-              echo "Then, with the rooted AVD running, install SUSFS: \`python avd-ksu.py susfs --version ${V}\` installs the attached module \`susfs-module-${VARIANT}-${V}.zip\` and loads it right away; it then loads at every boot. Installing the zip from the manager's module page works too (it loads after the next restart)."
+              echo "Then install SUSFS, the attached module \`susfs-module-${VARIANT}-${V}.zip\`, from the manager (Module > +) and reboot; \`python avd-ksu.py susfs --push --version ${V}\` copies it to the AVD's Download folder. It then loads at every boot and can be disabled or uninstalled in the manager. \`python avd-ksu.py susfs --version ${V}\` installs it from the command line instead (needs root for adb shell)."
               echo
               echo "### Known limitations"
               echo
               echo "- A15, A16, A16 QPR and A17 (API 35, 36.0, 36.1, 37.0): root, SUSFS loading and hiding all work in testing."
               echo "- A13 and A14 (API 33, 34): root and SUSFS load, but hiding is partial: \`O_PATH\` opens, \`mkdir\` and directory listings still reveal a hidden path (no IBT landing pads for SUSFS's opath, kstat and create hooks on these kernels)."
-              echo "- 16 KB page-size images (API 35, 36.0, 37.1, 37.2 \`_ps16k\`): the attached manager's \`libksud.so\` is 4 KB aligned and cannot install \`/data/adb/ksud\`. Install the attached 16 KB aligned \`ksud-${VARIANT}-${V}-x86_64-linux-android\` once with \`python avd-ksu.py ksud --variant ${VARIANT} --version ${V}\` from a ramdisk patched with \`--allow-shell\`, then cold-boot and install SUSFS as above ([README](https://github.com/$GITHUB_REPOSITORY#kernelsu-next-on-16-kb-images))."
+              echo "- 16 KB images (API 35, 36.0, 37.1, 37.2 \`_ps16k\`): the attached manager's \`libksud.so\` is 4 KB aligned, so it cannot install \`/data/adb/ksud\` or modules. Install the attached 16 KB aligned \`ksud-${VARIANT}-${V}-x86_64-linux-android\` once with \`python avd-ksu.py ksud --variant ${VARIANT} --version ${V}\` from a ramdisk patched with \`--allow-shell\`, cold-boot it, and install SUSFS from there with \`python avd-ksu.py susfs --version ${V}\` ([README](https://github.com/$GITHUB_REPOSITORY#kernelsu-next-on-16-kb-images))."
               echo "- Preview builds from a fork branch: not reviewed upstream. See the [README](https://github.com/$GITHUB_REPOSITORY#preview-kernelsu-next--susfs-kernelsu-next-susfs)."
             else
               echo "Install the matching ${VARIANT} ${V} manager APK from the upstream release."
               if [ "$VARIANT" = kernelsu-next ]; then
                 echo
-                echo "16 KB page-size images: the manager's \`libksud.so\` cannot run there. Install the attached 16 KB aligned \`ksud-${VARIANT}-${V}-x86_64-linux-android\` once with \`python avd-ksu.py ksud --version ${V}\` from a ramdisk patched with \`--allow-shell\`, then cold-boot (a ramdisk without \`--allow-shell\` works from then on). See the [README](https://github.com/$GITHUB_REPOSITORY#kernelsu-next-on-16-kb-images)."
+                echo "16 KB images: the manager's \`libksud.so\` cannot run there. Install the attached 16 KB aligned \`ksud-${VARIANT}-${V}-x86_64-linux-android\` once with \`python avd-ksu.py ksud --version ${V}\` from a ramdisk patched with \`--allow-shell\`, then cold-boot (a ramdisk without \`--allow-shell\` works from then on). See the [README](https://github.com/$GITHUB_REPOSITORY#kernelsu-next-on-16-kb-images)."
               fi
             fi
             echo
