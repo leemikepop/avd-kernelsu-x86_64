@@ -7,13 +7,167 @@ only the system image's `ramdisk.img` is patched to load `kernelsu.ko` at boot.
 > Looking for the old approach that rebuilds the whole GKI kernel (`bzImage`), or for arm64 hosts?
 > It lives on the [`legacy-gki-build`](../../tree/legacy-gki-build) branch.
 
-## Why per-AVD modules
+## Usage
 
-x86_64 GKI kernels have no KMI stability guarantee, and the LKMs attached to upstream releases are built
-from the latest DDK source. On some AVD kernels they fail to load (A14) or trip kCFI and panic (A15).
-This repository builds `kernelsu.ko` for each AVD kernel against the **exact** `kernel/common` revision
-named in that kernel's Android CI build manifest, with the kernel's own config (read from `kernel-ranchu`,
-`CONFIG_IKCONFIG=y`) and the matching DDK clang.
+Requires Python 3.8+ and an x86_64 AVD whose kernel is listed under [Supported AVDs](#supported-avds).
+Get `avd-ksu.py` first, then follow the one section that matches your case; each has every step in order.
+
+| Case | Section |
+| :--- | :--- |
+| KernelSU (4 KB and 16 KB images) | [KernelSU](#kernelsu) |
+| KernelSU-Next on a 4 KB image | [KernelSU-Next](#kernelsu-next) |
+| KernelSU-Next on a 16 KB page-size image | [KernelSU-Next on 16 KB images](#kernelsu-next-on-16-kb-images) |
+| KernelSU-Next + SUSFS (preview) | [Preview: KernelSU-Next + SUSFS](#preview-kernelsu-next--susfs-kernelsu-next-susfs) |
+| Root the SDK image itself, also when started from Android Studio | [Alternative: patch the SDK ramdisk in place](#alternative-patch-the-sdk-ramdisk-in-place) |
+
+16 KB page-size images are the `google_apis_playstore_ps16k` ones (API 35, 36.0, 37.1, 37.2);
+`patch` with a KernelSU-Next variant prints a note when it detects one.
+
+All sections except the last write the patched ramdisk to its own file (`--out`) and boot it with
+`-ramdisk`, which leaves the SDK's `ramdisk.img` untouched (see [How patching works](#how-patching-works)).
+The examples use one AVD per API level named `API<level>-GAPPS` (e.g. `API33-GAPPS`, `API36.0-GAPPS`,
+`API36.1-GAPPS`; keep `.0`/`.1` because 36.0 and 36.1 use different kernels). Use your AVD's name from
+`python avd-ksu.py list`.
+
+### Get `avd-ksu.py`
+
+`avd-ksu.py` is a single file with no dependencies beyond the Python standard library. Download it
+from the [latest release](../../releases/latest) (every release attaches it), or clone this repository.
+
+```sh
+# macOS / Linux
+curl -LO https://github.com/leemikepop/avd-kernelsu-x86_64/releases/latest/download/avd-ksu.py
+```
+
+```powershell
+# Windows (PowerShell)
+Invoke-WebRequest https://github.com/leemikepop/avd-kernelsu-x86_64/releases/latest/download/avd-ksu.py -OutFile avd-ksu.py
+```
+
+### KernelSU
+
+```sh
+python avd-ksu.py list                                   # AVDs, kernels, ramdisk state
+python avd-ksu.py patch --avd API35-GAPPS --out ksu-API35.img
+emulator -avd API35-GAPPS -ramdisk ksu-API35.img -no-snapshot-load
+# install and open the KernelSU manager APK of the same version, close the emulator, start it again:
+emulator -avd API35-GAPPS -ramdisk ksu-API35.img -no-snapshot-load
+```
+
+The manager shows *Working (LKM)*; apps can request root. Without `--version`, `patch` uses the newest
+KernelSU release; add e.g. `--version v3.3.1` to pin one. Use the manager APK of that same upstream
+version ([KernelSU releases](https://github.com/tiann/KernelSU/releases)). `-no-snapshot-load` makes it a
+cold boot: a Quick Boot snapshot would restore the old state. KernelSU v3.3.1 works on 16 KB images with
+the same steps.
+
+### KernelSU-Next
+
+```sh
+python avd-ksu.py list                                   # AVDs, kernels, ramdisk state
+python avd-ksu.py patch --avd API35-GAPPS --variant kernelsu-next --version v3.4.2 --out ksun-API35.img
+emulator -avd API35-GAPPS -ramdisk ksun-API35.img -no-snapshot-load
+# install and open the KernelSU-Next manager APK v3.4.2, close the emulator, start it again:
+emulator -avd API35-GAPPS -ramdisk ksun-API35.img -no-snapshot-load
+```
+
+The manager shows *Working (LKM)*; apps can request root. The manager APK must be the same upstream version
+as `--version` ([KernelSU-Next releases](https://github.com/KernelSU-Next/KernelSU-Next/releases)). On a
+16 KB page-size image, use the next section instead.
+
+### KernelSU-Next on 16 KB images
+
+KernelSU-Next's manager APK ships `libksud.so` (the binary it installs as `/data/adb/ksud`) with 4 KB
+aligned LOAD segments, which cannot run on a 16 KB page-size image. Without `/data/adb/ksud` there is no
+`su`, no boot stages, and the manager cannot get root itself, so it cannot grant root to anything either.
+The releases therefore attach a 16 KB aligned build, `ksud-<variant>-<version>-x86_64-linux-android`,
+and `avd-ksu.py ksud` installs it from adb shell. That one step needs root for adb shell, i.e. a ramdisk
+patched with `--allow-shell`:
+
+```sh
+python avd-ksu.py patch --avd API37.1-GAPPS --variant kernelsu-next --allow-shell --out ksun-shell.img
+python avd-ksu.py patch --avd API37.1-GAPPS --variant kernelsu-next --out ksun.img
+emulator -avd API37.1-GAPPS -ramdisk ksun-shell.img -no-snapshot-load
+# install and open the KernelSU-Next manager APK of the same version, then:
+python avd-ksu.py ksud --variant kernelsu-next   # installs /data/adb/ksud (same --version as the patch)
+# close the emulator, then from now on:
+emulator -avd API37.1-GAPPS -ramdisk ksun.img -no-snapshot-load
+```
+
+After that, the manager works (Superuser and Module pages), apps can request root, and adb shell has no
+root again (`ksud` stays installed in `/data`). Keep using `ksun-shell.img` instead if you want
+`adb shell su`. The manager APK may still warn that it is not 16 KB compatible; it runs in the page-size
+compatibility mode. For the SUSFS preview on a 16 KB image, see the second block of the next section.
+
+### Preview: KernelSU-Next + SUSFS (`kernelsu-next-susfs`)
+
+KernelSU-Next with the x86_64 port of the SUSFS guard LKM (`susfs_guard_lkm.ko`). It is **not an upstream
+release**: it is built from the `susfs-x64-avd` branch of
+[leemikepop/KernelSU-Next](https://github.com/leemikepop/KernelSU-Next/tree/susfs-x64-avd), and its
+releases are prereleases tagged `kernelsu-next-susfs-v<describe>`, e.g. `kernelsu-next-susfs-v3.4.2-108-gfe10a39f`.
+Its kernel module needs a newer manager than KernelSU-Next v3.4.2, so each release attaches the official
+KernelSU-Next CI manager build of the upstream commit the branch is based on; use that APK. The
+`avd-ksu.py` attached to any release (stable or preview) knows this variant; with
+`--variant kernelsu-next-susfs` it picks the newest preview prerelease.
+
+```sh
+python avd-ksu.py patch --avd API36.0-GAPPS --variant kernelsu-next-susfs --out ksun-susfs-API36.0.img
+emulator -avd API36.0-GAPPS -ramdisk ksun-susfs-API36.0.img -no-snapshot-load
+# install and open the release's manager APK, close the emulator, start it again:
+emulator -avd API36.0-GAPPS -ramdisk ksun-susfs-API36.0.img -no-snapshot-load
+# grant root to Shell in the manager (or patch with --allow-shell), then:
+python avd-ksu.py susfs                         # install the SUSFS module, load it now and at every boot
+python avd-ksu.py susfs --remove                # unload, uninstall
+```
+
+On a 16 KB image, do the one-time `ksud` step of
+[KernelSU-Next on 16 KB images](#kernelsu-next-on-16-kb-images) with this variant, and run `susfs` while
+booted from the `--allow-shell` ramdisk (it needs root for adb shell):
+
+```sh
+python avd-ksu.py patch --avd API37.1-GAPPS --variant kernelsu-next-susfs --allow-shell --out ksun-susfs-shell.img
+python avd-ksu.py patch --avd API37.1-GAPPS --variant kernelsu-next-susfs --out ksun-susfs.img
+emulator -avd API37.1-GAPPS -ramdisk ksun-susfs-shell.img -no-snapshot-load
+# install and open the release's manager APK, then:
+python avd-ksu.py ksud --variant kernelsu-next-susfs
+# close the emulator, start it again from the same ramdisk, then:
+emulator -avd API37.1-GAPPS -ramdisk ksun-susfs-shell.img -no-snapshot-load
+python avd-ksu.py susfs
+# close the emulator, then from now on:
+emulator -avd API37.1-GAPPS -ramdisk ksun-susfs.img -no-snapshot-load
+```
+
+On A13 (API 33) and A14 (API 34) SUSFS hides paths only partially. Details, `--legacy` and test results:
+[SUSFS preview details](#susfs-preview-details).
+
+### Alternative: patch the SDK ramdisk in place
+
+Without `--out`, `patch` replaces the SDK `ramdisk.img` (original kept as `ramdisk.img.stock`), so the AVD
+is rooted even when started from Android Studio, and so is every other AVD on that image.
+
+```sh
+python avd-ksu.py patch --avd API35-GAPPS          # any --variant / --version / --allow-shell as above
+# cold boot (Device Manager > Cold Boot Now, or emulator -no-snapshot-load), install and open the
+# manager APK, close the emulator and cold-boot it again
+python avd-ksu.py status --avd API35-GAPPS         # kernel and ramdisk state of the AVD's image
+python avd-ksu.py restore --avd API35-GAPPS        # put the stock ramdisk back, then cold boot
+```
+
+A ramdisk already patched by rootAVD/Magisk is detected through its `ramdisk.img.backup`, which is used as
+the stock source. For KernelSU-Next on a 16 KB image, the `ksud` step works the same way: patch with
+`--allow-shell`, run `ksud`, then patch again without `--allow-shell`.
+
+### Tips
+
+- Prefer restarting the emulator over rebooting inside Android: Android Emulator 37.2.13 on Windows
+  can crash or hang during an in-guest reboot (`adb reboot`, power menu), with or without root.
+- Always start the rooted AVD from the command line with `-ramdisk`; starting it from Android Studio's
+  Device Manager boots the stock ramdisk (no root, nothing broken).
+- `adb shell su` is denied until you grant the Shell app in the manager. Add `--allow-shell` when
+  patching to allow it from the start (convenient for testing; KernelSU-Next on 16 KB images needs it
+  once, see above).
+- Re-run `patch` after updating the system image in SDK Manager: a new image revision can come with a
+  new kernel, and `patch` refuses kernels it has no module for.
+- For Android 16 API 36.1 with LSPosed/Zygisk, give the AVD at least 4096 MB RAM.
 
 ## Supported AVDs
 
@@ -40,115 +194,28 @@ x86_64 `google_apis_playstore` images at their latest SDK revision. Other varian
 (`google_apis`, `default`, `*_ps16k`, `-extNN`) may ship a different kernel; `avd-ksu.py list` shows yours
 and `patch` refuses kernels that are not in the table. Minimum upstream versions: **KernelSU v3.3.0**, **KernelSU-Next v3.4.0**.
 
-## Usage
+## Why per-AVD modules
 
-Requires Python 3.8+ and an x86_64 AVD.
+x86_64 GKI kernels have no KMI stability guarantee, and the LKMs attached to upstream releases are built
+from the latest DDK source. On some AVD kernels they fail to load (A14) or trip kCFI and panic (A15).
+This repository builds `kernelsu.ko` for each AVD kernel against the **exact** `kernel/common` revision
+named in that kernel's Android CI build manifest, with the kernel's own config (read from `kernel-ranchu`,
+`CONFIG_IKCONFIG=y`) and the matching DDK clang.
 
-### Get `avd-ksu.py`
+## How patching works
 
-`avd-ksu.py` is a single file with no dependencies beyond the Python standard library. Download it
-from the [latest release](../../releases/latest) (every release attaches it), or clone this repository.
-
-```sh
-# macOS / Linux
-curl -LO https://github.com/leemikepop/avd-kernelsu-x86_64/releases/latest/download/avd-ksu.py
-```
-
-```powershell
-# Windows (PowerShell)
-Invoke-WebRequest https://github.com/leemikepop/avd-kernelsu-x86_64/releases/latest/download/avd-ksu.py -OutFile avd-ksu.py
-```
-
-On first use it downloads the `kernelsu.ko` for your AVD's kernel and the `ksud` / `ksuinit` binaries
-for your host from this repository's [Releases](../../releases) (verified against `SHA256SUMS`) and
-caches them in `~/.cache/avd-ksu` (override with `AVD_KSU_CACHE`). Without `--version` it uses the
+On first use `avd-ksu.py` downloads the `kernelsu.ko` for your AVD's kernel and the `ksud` / `ksuinit`
+binaries for your host from this repository's [Releases](../../releases) (verified against `SHA256SUMS`)
+and caches them in `~/.cache/avd-ksu` (override with `AVD_KSU_CACHE`). Without `--version` it uses the
 newest stable release of the chosen variant: `kernelsu-vX.Y.Z` or `kernelsu-next-vX.Y.Z` (for the
 `kernelsu-next-susfs` preview, which only has prereleases, the newest prerelease).
 
-### Recommended: a separate patched ramdisk (`--out` + `-ramdisk`)
-
 The SDK's `ramdisk.img` is shared by **every AVD that uses the same system image**. Writing the patched
-ramdisk to its own file leaves the SDK untouched, so stock and rooted AVDs can live side by side and
-undoing it is just booting without `-ramdisk`.
+ramdisk to its own file (`--out`) leaves the SDK untouched, so stock and rooted AVDs can live side by side
+and undoing it is just booting without `-ramdisk`. That is why the usage examples use `--out` + `-ramdisk`;
+the [in-place mode](#alternative-patch-the-sdk-ramdisk-in-place) is the exception.
 
-Suggested naming: one AVD per API level, `API<level>-GAPPS` (e.g. `API33-GAPPS`, `API34-GAPPS`,
-`API35-GAPPS`, `API36.0-GAPPS`, `API36.1-GAPPS`; keep `.0`/`.1` because 36.0 and 36.1 use different kernels).
-
-```sh
-python avd-ksu.py list                                   # AVDs, kernels, ramdisk state
-
-# KernelSU (latest release) / KernelSU-Next (pinned version)
-python avd-ksu.py patch --avd API35-GAPPS --out ksu-API35.img
-python avd-ksu.py patch --avd API35-GAPPS --variant kernelsu-next --version v3.4.2 --out ksun-API35.img
-
-# boot with it (cold boot; a Quick Boot snapshot would restore the old state)
-emulator -avd API35-GAPPS -ramdisk ksu-API35.img -no-snapshot-load
-```
-
-Then install and open the manager APK of the **same upstream version**, close the emulator and start
-it again with the same command. The manager shows *Working (LKM)*; apps can request root.
-
-Tips:
-
-- Prefer restarting the emulator over rebooting inside Android: Android Emulator 37.2.13 on Windows
-  can crash or hang during an in-guest reboot (`adb reboot`, power menu), with or without root.
-- Always start the rooted AVD from the command line with `-ramdisk`; starting it from Android Studio's
-  Device Manager boots the stock ramdisk (no root, nothing broken).
-- `adb shell su` is denied until you grant the Shell app in the manager. Add `--allow-shell` when
-  patching to allow it from the start (convenient for testing; KernelSU-Next on 16 KB images needs it
-  once, see below).
-- Re-run `patch` after updating the system image in SDK Manager: a new image revision can come with a
-  new kernel, and `patch` refuses kernels it has no module for.
-- For Android 16 API 36.1 with LSPosed/Zygisk, give the AVD at least 4096 MB RAM.
-
-### KernelSU-Next on 16 KB images
-
-KernelSU-Next's manager APK ships `libksud.so` (the binary it installs as `/data/adb/ksud`) with 4 KB
-aligned LOAD segments, which cannot run on a 16 KB page-size image. Without `/data/adb/ksud` there is no
-`su`, no boot stages, and the manager cannot get root itself, so it cannot grant root to anything either.
-The releases therefore attach a 16 KB aligned build, `ksud-<variant>-<version>-x86_64-linux-android`,
-and `avd-ksu.py ksud` installs it from adb shell. That one step needs root for adb shell, i.e. a ramdisk
-patched with `--allow-shell`:
-
-```sh
-python avd-ksu.py patch --avd API37.1-GAPPS --variant kernelsu-next --allow-shell --out ksun-shell.img
-python avd-ksu.py patch --avd API37.1-GAPPS --variant kernelsu-next --out ksun.img
-emulator -avd API37.1-GAPPS -ramdisk ksun-shell.img -no-snapshot-load
-python avd-ksu.py ksud --variant kernelsu-next   # installs /data/adb/ksud (same --version as the patch)
-# close the emulator, then from now on:
-emulator -avd API37.1-GAPPS -ramdisk ksun.img -no-snapshot-load
-```
-
-After that, the manager works (Superuser and Module pages), apps can request root, and adb shell has no
-root again (`ksud` stays installed in `/data`). Keep using `ksun-shell.img` instead if you want
-`adb shell su`. The manager APK may still warn that it is not 16 KB compatible; it runs in the page-size
-compatibility mode.
-
-### Alternative: patch the SDK ramdisk in place
-
-Without `--out`, `patch` replaces the SDK `ramdisk.img` (original kept as `ramdisk.img.stock`), so the AVD
-is rooted even when started from Android Studio, and so is every other AVD on that image.
-`python avd-ksu.py restore --avd <name>` puts the stock ramdisk back. A ramdisk already patched by
-rootAVD/Magisk is detected through its `ramdisk.img.backup`, which is used as the stock source.
-
-### Preview: KernelSU-Next + SUSFS (`kernelsu-next-susfs`)
-
-KernelSU-Next with the x86_64 port of the SUSFS guard LKM (`susfs_guard_lkm.ko`). It is **not an upstream
-release**: it is built from the `susfs-x64-avd` branch of
-[leemikepop/KernelSU-Next](https://github.com/leemikepop/KernelSU-Next/tree/susfs-x64-avd), and its
-releases are prereleases tagged `kernelsu-next-susfs-v<describe>`, e.g. `kernelsu-next-susfs-v3.4.2-108-gfe10a39f`.
-Its kernel module needs a newer manager than KernelSU-Next v3.4.2, so each release attaches the official
-KernelSU-Next CI manager build of the upstream commit the branch is based on. The `avd-ksu.py`
-attached to any release (stable or preview) knows this variant; with `--variant kernelsu-next-susfs`
-it picks the newest preview prerelease.
-
-```sh
-python avd-ksu.py patch --avd API36.0-GAPPS --variant kernelsu-next-susfs --out ksun-susfs-API36.0.img
-emulator -avd API36.0-GAPPS -ramdisk ksun-susfs-API36.0.img -no-snapshot-load
-# install + open the release's manager APK, restart the emulator, then (AVD running, rooted):
-python avd-ksu.py susfs                         # install the SUSFS module, load it now and at every boot
-python avd-ksu.py susfs --remove                # unload, uninstall
-```
+## SUSFS preview details
 
 `susfs` needs `adb` (from the SDK's `platform-tools`) and root for the shell. It installs the release's
 `susfs-module-kernelsu-next-susfs-<version>.zip`, a KernelSU module that holds the SUSFS build of every
