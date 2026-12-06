@@ -40,7 +40,7 @@ mkdir -p /data/adb/ksu/bin && cp -f "$MODPATH/bin/ksu_susfs" "$CLI" && chmod 075
   && ui_print "- installed $CLI (try: su -c 'ksu_susfs show version')"
 # Front-ends' boot hooks (docs/susfs-interface.md); front-ends own what is in there, so uninstall
 # leaves it. /system/bin/mkdir: this script runs under BusyBox, whose `mkdir -p` fails with
-# "Invalid argument" once SUSFS is loaded (mkdir("/") gets EINVAL, not EEXIST).
+# "Invalid argument" while a SUSFS of v3.4.2-110 or older is loaded (mkdir("/") got EINVAL).
 HOOKS=/data/adb/susfs_guard_lkm_avd
 /system/bin/mkdir -p "$HOOKS/boot.d" && chmod 0700 "$HOOKS" "$HOOKS/boot.d"
 ui_print "- loads at every boot; the module card shows the result"
