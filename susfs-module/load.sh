@@ -25,6 +25,14 @@ set_description() {
 
 loaded() { [ -d /sys/module/susfs_guard_lkm ] || [ -e /proc/susfs_path ]; }
 
+# Keep /data/adb/ksu/bin/ksu_susfs = this module's build: another module may delete it or put
+# an arm64 or otherwise mismatched build there.
+CLI=/data/adb/ksu/bin/ksu_susfs
+if [ -f "$MODDIR/bin/ksu_susfs" ] && ! cmp -s "$MODDIR/bin/ksu_susfs" "$CLI"; then
+  mkdir -p /data/adb/ksu/bin && cp -f "$MODDIR/bin/ksu_susfs" "$CLI" && chmod 0755 "$CLI" \
+    && echo "installed $CLI"
+fi
+
 if loaded; then
   echo "SUSFS is already loaded; nothing to do"
   # post-fs-data runs before anything of ours loaded it: someone else did (ksud's own SUSFS

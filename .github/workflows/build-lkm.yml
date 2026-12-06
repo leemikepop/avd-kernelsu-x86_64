@@ -161,6 +161,24 @@ jobs:
           name: host-tools-ksuinit
           path: dist/*
 
+  # kernelsu-next-susfs: the SUSFS command-line tool for the module zip (third_party/ksu_susfs).
+  ksu-susfs:
+    if: inputs.variant == 'kernelsu-next-susfs'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: r29
+      - name: Build ksu_susfs (x86_64)
+        run: bash scripts/build_ksu_susfs.sh "${{ steps.ndk.outputs.ndk-path }}" dist/ksu_susfs-x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: host-tools-ksu-susfs
+          path: dist/*
+          if-no-files-found: error
+
   ksud-kernelsu-next:
     if: startsWith(inputs.variant || 'kernelsu', 'kernelsu-next')
     needs: setup

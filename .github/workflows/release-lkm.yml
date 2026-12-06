@@ -103,6 +103,7 @@ jobs:
             case "$n" in
               ksud-*) cp "$f" "release/ksud-${VARIANT}-${V}-${n#ksud-}" ;;
               ksuinit-x86_64) cp "$f" "release/ksuinit-x86_64-${VARIANT}-${V}" ;;
+              ksu_susfs-x86_64) mkdir -p cli && cp "$f" cli/ksu_susfs ;;  # goes into the module zip
             esac
           done
           cp .github/avd-targets.json avd-ksu.py release/
@@ -114,7 +115,8 @@ jobs:
             [ "$n_s" = "$n_t" ] || { echo "::error::expected $n_t SUSFS LKMs, got $n_s"; exit 1; }
             # The same modules as a KernelSU module zip (manager / `ksud module install`).
             fork_sha=$(gh api "repos/$OWNER/KernelSU-Next/commits/$REF" --jq .sha)
-            python3 scripts/pack_susfs_module.py --ko-dir release --version "$V" \
+            [ -f cli/ksu_susfs ] || { echo "::error::no ksu_susfs artifact"; exit 1; }
+            python3 scripts/pack_susfs_module.py --ko-dir release --cli cli/ksu_susfs --version "$V" \
               --out "release/susfs-module-${VARIANT}-${V}.zip" \
               --source "Built from https://github.com/$OWNER/KernelSU-Next/tree/$fork_sha by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"
             # No KernelSU-Next release has this kernel's uapi: attach the official manager that
@@ -192,7 +194,7 @@ jobs:
             echo "### Sources and licenses"
             echo
             if [ "$VARIANT" = kernelsu-next-susfs ]; then
-              echo "- \`susfs-module-*.zip\`: the \`*_susfs_guard_lkm.ko\` below (GPL-2.0-only) with the loader scripts of [\`susfs-module/\`]($REPO/tree/$GITHUB_SHA/susfs-module) (Apache-2.0)."
+              echo "- \`susfs-module-*.zip\`: the \`*_susfs_guard_lkm.ko\` below (GPL-2.0-only) with the loader scripts of [\`susfs-module/\`]($REPO/tree/$GITHUB_SHA/susfs-module) (Apache-2.0), and \`bin/ksu_susfs\` (GPL-3.0): the unmodified SUSFS command-line tool, built for x86_64 from [\`third_party/ksu_susfs/\`]($REPO/tree/$GITHUB_SHA/third_party/ksu_susfs) (simonpunk/susfs4ksu \`6937dd3a\`)."
               echo "- \`*_kernelsu.ko\`, \`*_susfs_guard_lkm.ko\` (GPL-2.0-only): \`kernel/\` and \`kernel/susfs/\` of [$UP@${UP_SHA:0:12}](https://github.com/$UP/tree/$UP_SHA) plus the patches listed above, built against the listed \`kernel/common\` commit with the AVD kernel's own config by [$GITHUB_REPOSITORY@${GITHUB_SHA:0:7}]($REPO/tree/$GITHUB_SHA)."
               echo "- \`ksud-*\`, \`ksuinit-x86_64-*\` (GPL-3.0-or-later): built from [$UP@${UP_SHA:0:12}](https://github.com/$UP/tree/$UP_SHA)."
               echo "- \`$(cd release && ls *.apk)\` (GPL-3.0-or-later): unmodified upstream CI build of [KernelSU-Next/KernelSU-Next@${BASE:0:12}](https://github.com/KernelSU-Next/KernelSU-Next/tree/$BASE)."

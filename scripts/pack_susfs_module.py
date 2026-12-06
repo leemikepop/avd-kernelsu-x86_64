@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Pack the SUSFS guard LKMs of a kernelsu-next-susfs build into a KernelSU module zip.
 
-  pack_susfs_module.py --ko-dir DIR --version V --out FILE.zip [--source TEXT]
+  pack_susfs_module.py --ko-dir DIR --cli KSU_SUSFS --version V --out FILE.zip [--source TEXT]
 
 DIR holds one <target-id>_..._susfs_guard_lkm.ko per target of .github/avd-targets.json (the
 CI artifact names <target>_susfs_guard_lkm.ko and the release names
 <target>_kernelsu-next-susfs-<version>_susfs_guard_lkm.ko both work). The module loads the
 build whose kernel_release equals the running kernel's, so every target must be present.
+KSU_SUSFS is the x86_64 ksu_susfs from scripts/build_ksu_susfs.sh; the module installs it as
+/data/adb/ksu/bin/ksu_susfs.
 Standard library only; the output is reproducible (fixed timestamps, sorted entries).
 """
 import argparse
@@ -18,7 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MODULE_ID = "susfs_guard_lkm_avd"
-SCRIPTS = ("customize.sh", "load.sh", "post-fs-data.sh", "service.sh")
+SCRIPTS = ("customize.sh", "load.sh", "post-fs-data.sh", "service.sh", "uninstall.sh")
 EPOCH = (1980, 1, 1, 0, 0, 0)
 
 
@@ -44,6 +46,7 @@ def add(z, name, data, mode=0o644):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--ko-dir", required=True)
+    ap.add_argument("--cli", required=True, help="x86_64 ksu_susfs (scripts/build_ksu_susfs.sh)")
     ap.add_argument("--version", required=True, help="release version, e.g. v3.4.2-110-g2eed7e95")
     ap.add_argument("--out", required=True)
     ap.add_argument("--targets", default=str(ROOT / ".github" / "avd-targets.json"))
@@ -63,6 +66,10 @@ def main():
         kos_lines.append(f"{t['kernel_release']} {name}\n")
     if missing:
         sys.exit(f"need exactly one *_susfs_guard_lkm.ko per target in {a.ko_dir}; bad: {', '.join(missing)}")
+    cli = Path(a.cli).read_bytes()
+    # ELF64, little-endian, e_machine 62 (x86_64): not an arm64 build by mistake.
+    if cli[:6] != b"\x7fELF\x02\x01" or int.from_bytes(cli[18:20], "little") != 62:
+        sys.exit(f"{a.cli} is not an x86_64 ELF")
 
     labels = ", ".join(t["label"] for t in targets)
     prop = (f"id={MODULE_ID}\n"
@@ -71,11 +78,15 @@ def main():
             f"versionCode={version_code(a.version)}\n"
             "author=leemikepop/avd-kernelsu-x86_64\n"
             "description=Not loaded yet. Loads the SUSFS guard LKM built for this AVD's exact kernel "
-            "at every boot (kernelsu-next-susfs preview). Loader only, no rules.\n")
+            "at every boot (kernelsu-next-susfs preview) and installs the ksu_susfs command-line tool. "
+            "Sets no rules.\n")
     sources = (f"SUSFS guard LKM module, kernelsu-next-susfs {a.version}\n"
                f"Kernels: {labels}\n"
                "lib/*.ko: GPL-2.0-only. Scripts: Apache-2.0, from "
                "https://github.com/leemikepop/avd-kernelsu-x86_64/tree/main/susfs-module\n"
+               "bin/ksu_susfs: GPL-3.0, the unmodified ksu_susfs of simonpunk/susfs4ksu "
+               "6937dd3a4e84b01159949e737cb0d1c448f105f0, built for x86_64. Source and license: "
+               "https://github.com/leemikepop/avd-kernelsu-x86_64/tree/main/third_party/ksu_susfs\n"
                + (a.source.rstrip("\n") + "\n" if a.source else ""))
 
     out = Path(a.out)
@@ -88,6 +99,7 @@ def main():
         for s in SCRIPTS:
             text = (ROOT / "susfs-module" / s).read_text(encoding="utf-8").replace("\r\n", "\n")
             add(z, s, text, 0o755)
+        add(z, "bin/ksu_susfs", cli, 0o755)
         for name in sorted(files):
             add(z, name, files[name])
     print(f"{out}: {len(files)} kernels, versionCode {version_code(a.version)}")

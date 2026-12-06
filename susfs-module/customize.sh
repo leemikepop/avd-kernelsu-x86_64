@@ -28,5 +28,14 @@ if [ -f "$LEGACY" ] && grep -q 'insmod /data/adb/susfs_guard_lkm.ko' "$LEGACY"; 
 fi
 
 set_perm_recursive "$MODPATH" 0 0 0755 0644
-for f in load.sh post-fs-data.sh service.sh; do set_perm "$MODPATH/$f" 0 0 0755; done
+for f in load.sh post-fs-data.sh service.sh uninstall.sh bin/ksu_susfs; do set_perm "$MODPATH/$f" 0 0 0755; done
+
+# ksu_susfs, the SUSFS command-line tool (GPL-3.0, see SOURCES.txt), at the path front-ends and
+# scripts call. load.sh puts it back at every boot if it goes missing or gets replaced.
+CLI=/data/adb/ksu/bin/ksu_susfs
+if [ -e "$CLI" ] && ! cmp -s "$MODPATH/bin/ksu_susfs" "$CLI"; then
+  ui_print "- replacing the existing $CLI (other builds do not match this kernel's SUSFS)"
+fi
+mkdir -p /data/adb/ksu/bin && cp -f "$MODPATH/bin/ksu_susfs" "$CLI" && chmod 0755 "$CLI" \
+  && ui_print "- installed $CLI (try: su -c 'ksu_susfs show version')"
 ui_print "- loads at every boot; the module card shows the result"
