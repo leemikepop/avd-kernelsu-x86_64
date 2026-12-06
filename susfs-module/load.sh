@@ -33,11 +33,16 @@ if [ -f "$MODDIR/bin/ksu_susfs" ] && ! cmp -s "$MODDIR/bin/ksu_susfs" "$CLI"; th
     && echo "installed $CLI"
 fi
 
+# Front-ends' boot.d hooks (docs/susfs-interface.md): once SUSFS is up, at most once per boot.
+run_hooks() { /system/bin/sh "$MODDIR/run-hooks.sh" "$STAGE" "$1"; }
+
 if loaded; then
   echo "SUSFS is already loaded; nothing to do"
   # post-fs-data runs before anything of ours loaded it: someone else did (ksud's own SUSFS
   # auto-load, another module, a kernel with SUSFS built in).
   [ "$STAGE" = post-fs-data ] && set_description "SUSFS was already loaded by something else; this module did nothing"
+  # The rules still have to be applied. (service never gets here: service.sh exits first.)
+  case "$STAGE" in post-fs-data|now) run_hooks "$("$KSUD" susfs version 2>/dev/null)" ;; esac
   exit 0
 fi
 
@@ -62,6 +67,7 @@ if [ "$rc" = 0 ] && loaded; then
   ver=$("$KSUD" susfs version 2>/dev/null)
   echo "loaded (SUSFS $ver)"
   set_description "✅ SUSFS $ver loaded ($KO, $STAGE)"
+  run_hooks "$ver"
   exit 0
 fi
 echo "ksud insmod failed: rc=$rc"

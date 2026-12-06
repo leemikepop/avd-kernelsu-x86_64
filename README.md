@@ -278,6 +278,9 @@ adb shell su -c 'ksu_susfs'                       # all commands
   when the module is uninstalled.
 - SUSFS front-ends (WebUI modules that call `ksu_susfs`) checked in 2026-12 still refuse x86_64 in their
   own install scripts, so they don't work here yet.
+- For tools that manage rules (front-ends, scripts): [`docs/susfs-interface.md`](docs/susfs-interface.md)
+  describes the CLI, the `/proc/susfs_*` nodes that list and remove rules, and the boot hook directory
+  where rules are applied at every boot.
 
 `ksud susfs version` / `support` also show SUSFS's state.
 
