@@ -78,6 +78,11 @@ jobs:
           ref: ${{ inputs.ref || 'v3.3.1' }}
           path: upstream
           fetch-depth: 0          # version number = 30000 + commit count
+      # The version name is the last tag (git describe); the fork has no tags, so without them the
+      # manager shows v0.0.0. Same fetch as release-lkm.yml's check job.
+      - if: inputs.variant == 'kernelsu-next-susfs'
+        name: Fetch the upstream KernelSU-Next tags
+        run: git -C upstream fetch -q --tags https://github.com/KernelSU-Next/KernelSU-Next
       - name: Cache kernel source
         uses: actions/cache@v4
         with:
@@ -179,6 +184,9 @@ jobs:
           repository: ${{ needs.setup.outputs.upstream }}
           ref: ${{ inputs.ref || 'v3.3.1' }}
           fetch-depth: 0          # ksud version = 30000 + commit count
+      - if: inputs.variant == 'kernelsu-next-susfs'
+        name: Fetch the upstream KernelSU-Next tags (version name, see the lkm job)
+        run: git fetch -q --tags https://github.com/KernelSU-Next/KernelSU-Next
       - name: Setup Rust
         run: |
           rustup update stable

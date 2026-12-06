@@ -60,6 +60,12 @@ git clone -q --shared --no-checkout /ksu "$W/KernelSU"
 cd "$W/KernelSU"
 git checkout -q --detach "$KSU_SHA"
 echo "   $(git describe --tags --always) ($KSU_SHA), $(git rev-list --count HEAD) commits"
+# KernelSU-Next names its version after the last tag (kernel/Kbuild: git describe --tags --abbrev=0).
+# Without a reachable tag the module reports an empty name, which the manager shows as v0.0.0.
+if grep -q 'describe --tags' kernel/Kbuild && ! git describe --tags --abbrev=0 >/dev/null 2>&1; then
+  echo "!! no tag reachable from $KSU_REF: the manager would show v0.0.0 (fetch the upstream tags into /ksu)"
+  exit 1
+fi
 # A patch that upstream has already merged applies in reverse: skip it instead of failing.
 for p in ${PATCHES[@]+"${PATCHES[@]}"}; do
   if git apply --check "/patches/$p" 2>/dev/null; then
@@ -76,7 +82,7 @@ cd kernel
 make -C "$KDIR" M="$PWD" src="$PWD" -j"$(nproc)" modules \
   CONFIG_KSU=m CONFIG_KSU_X86_PATCH_SYSCALL_DISPATCHER=y > "$OUT/module.log" 2>&1 \
   || { grep -nE 'error' "$OUT/module.log" | head -20; exit 1; }
-grep -E 'version' "$OUT/module.log" | sort -u | head -3
+grep -E -- '-- KernelSU(-Next)? (version|tag):' "$OUT/module.log" | sort -u
 llvm-strip -d kernelsu.ko
 cp kernelsu.ko "$OUT/kernelsu.ko"
 VERMAGIC=$(modinfo -F vermagic "$OUT/kernelsu.ko" 2>/dev/null || strings kernelsu.ko | grep -m1 '^vermagic=' | cut -d= -f2)
