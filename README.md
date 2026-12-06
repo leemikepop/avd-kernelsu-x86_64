@@ -118,7 +118,8 @@ KernelSU-Next CI manager build of the upstream commit the branch is based on; us
 `--variant kernelsu-next-susfs` it picks the newest preview prerelease.
 
 SUSFS ships as a KernelSU module zip, `susfs-module-kernelsu-next-susfs-<version>.zip`, attached to the
-release. On a 4 KB image, install it from the manager like any other module:
+release. It also installs the `ksu_susfs` command-line tool for setting rules
+([details](#setting-susfs-rules-ksu_susfs)). On a 4 KB image, install it from the manager like any other module:
 
 ```sh
 python avd-ksu.py patch --avd API36.0-GAPPS --variant kernelsu-next-susfs --out ksun-susfs-API36.0.img
@@ -252,13 +253,38 @@ card in the manager's module list shows whether the load worked (details in
   and load it from `/data/adb/post-fs-data.d/50-susfs-guard.sh` (installing the module removes that
   script).
 
-`ksud susfs version` / `support` show SUSFS's state; rules are set through the module's interfaces
-(SUSFS supercalls as used by `ksu_susfs`, and procfs files such as `/proc/susfs_path`). No `susfs` CLI
-is installed: manager modules that bring their own arm64 `ksu_susfs` binary do not run on x86_64.
+### Setting SUSFS rules: `ksu_susfs`
+
+The module also installs `ksu_susfs`, SUSFS's own command-line tool built for x86_64, as
+`/data/adb/ksu/bin/ksu_susfs` (on root's `PATH`). It is the unmodified upstream source in
+[`third_party/ksu_susfs`](third_party/ksu_susfs) (GPL-3.0), pinned to the commit that matches this
+SUSFS version. Run it as root:
+
+```sh
+adb shell su -c 'ksu_susfs show version'          # v2.3.0
+adb shell su -c 'ksu_susfs add_sus_path /data/local/tmp/secret'
+adb shell su -c "ksu_susfs set_uname default '#1 SMP PREEMPT'"
+adb shell su -c 'ksu_susfs'                       # all commands
+```
+
+- Rules last until the next boot. To keep them, put the commands in a boot script, for example
+  `/data/adb/service.d/susfs-rules.sh`.
+- Hiding rules apply to apps, not to `adb shell`: `add_sus_path` and `add_sus_map` hide from app
+  processes (uid 10000 and up) that KernelSU unmounts, so an `ls` from adb still shows the path.
+- The tool has the commands of SUSFS v2.3.0 only: v2.4.0's `set_priority_uid_filter` and
+  `set_sus_path_uid_filter` are not in it (it prints its usage). On A13/A14 the kstat layer is off (see
+  the table below), so `sus_kstat` rules have no effect there.
+- The module puts the tool back at every boot if another module deletes or replaces it, and removes it
+  when the module is uninstalled.
+- SUSFS front-ends (WebUI modules that call `ksu_susfs`) checked in 2026-12 still refuse x86_64 in their
+  own install scripts, so they don't work here yet.
+
+`ksud susfs version` / `support` also show SUSFS's state.
 
 Tested on temporary AVDs (root, `susfs` install, autoload after a cold boot, `--remove`, a hidden path
 as seen by an app, `uname` spoofing; on API 36.0 also `susfs --push`, install from the manager and
-autoload after a Reboot from the manager):
+autoload after a Reboot from the manager; `ksu_susfs` on API 36.0: `show`, `set_uname`, restored after
+being deleted or replaced, removed with the module):
 
 | AVD | Status |
 | :--- | :--- |
@@ -275,7 +301,7 @@ Each release corresponds to one upstream version and is tagged `<variant>-<versi
 | :--- | :--- |
 | `<target>_<variant>-<version>_kernelsu.ko` | LKM for one AVD kernel |
 | `<target>_kernelsu-next-susfs-<version>_susfs_guard_lkm.ko` | SUSFS guard LKM (`kernelsu-next-susfs` only) |
-| `susfs-module-kernelsu-next-susfs-<version>.zip` | the same LKMs as a KernelSU module that loads the matching one at boot (`kernelsu-next-susfs` only) |
+| `susfs-module-kernelsu-next-susfs-<version>.zip` | the same LKMs as a KernelSU module that loads the matching one at boot, plus the x86_64 `ksu_susfs` tool (`kernelsu-next-susfs` only) |
 | `KernelSU_Next_*.apk` | official upstream CI manager build (`kernelsu-next-susfs` only) |
 | `ksud-<variant>-<version>-<triple>[.exe]` | host `ksud` (Windows, Linux, macOS) used for `boot-patch` |
 | `ksuinit-x86_64-<variant>-<version>` | `ksuinit` placed into the ramdisk as `/init` |
