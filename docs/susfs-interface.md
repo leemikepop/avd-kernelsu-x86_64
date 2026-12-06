@@ -151,9 +151,11 @@ after that, so a front-end does not have to wait or retry:
 - Environment: `SUSFS_STAGE` (`post-fs-data`, `service` or `now`), `SUSFS_VERSION` (e.g. `v2.3.0`),
   `PATH` starting with `/data/adb/ksu/bin:/system/bin`. Hooks run under `/system/bin/sh` (mksh),
   not KernelSU's BusyBox shell, so plain `mkdir`, `cp` etc. are the system's (toybox).
-- Do not call BusyBox applets for file operations (`busybox mkdir -p` and the like): BusyBox's
-  `mkdir -p` fails while SUSFS is loaded (`mkdir: can't create directory '/': Invalid argument`:
-  `mkdir("/")` returns `EINVAL` instead of `EEXIST`); toybox's `mkdir -p` works.
+- Up to the preview `v3.4.2-110-g2eed7e95`, BusyBox's `mkdir -p` fails while SUSFS is loaded on 6.6
+  and 6.12 kernels (`mkdir: can't create directory '/': Invalid argument`: SUSFS answered `mkdir("/")`
+  with `EINVAL` instead of `EEXIST`). Fixed in the fork's `4d58e755` and the previews built after it.
+  To work with those older previews too, create directories with toybox's `mkdir -p` (plain `mkdir`
+  in a hook), not `busybox mkdir -p`.
 - Each hook's output and exit status go to `load.log`. A failing hook does not stop the others or
   change the module card.
 - Hooks at post-fs-data block the boot: keep them short (apply rules, no waiting or network).
