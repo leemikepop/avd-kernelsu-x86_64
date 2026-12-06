@@ -28,7 +28,7 @@ if [ -f "$LEGACY" ] && grep -q 'insmod /data/adb/susfs_guard_lkm.ko' "$LEGACY"; 
 fi
 
 set_perm_recursive "$MODPATH" 0 0 0755 0644
-for f in load.sh post-fs-data.sh service.sh uninstall.sh bin/ksu_susfs; do set_perm "$MODPATH/$f" 0 0 0755; done
+for f in load.sh run-hooks.sh post-fs-data.sh service.sh uninstall.sh bin/ksu_susfs; do set_perm "$MODPATH/$f" 0 0 0755; done
 
 # ksu_susfs, the SUSFS command-line tool (GPL-3.0, see SOURCES.txt), at the path front-ends and
 # scripts call. load.sh puts it back at every boot if it goes missing or gets replaced.
@@ -38,4 +38,9 @@ if [ -e "$CLI" ] && ! cmp -s "$MODPATH/bin/ksu_susfs" "$CLI"; then
 fi
 mkdir -p /data/adb/ksu/bin && cp -f "$MODPATH/bin/ksu_susfs" "$CLI" && chmod 0755 "$CLI" \
   && ui_print "- installed $CLI (try: su -c 'ksu_susfs show version')"
+# Front-ends' boot hooks (docs/susfs-interface.md); front-ends own what is in there, so uninstall
+# leaves it. /system/bin/mkdir: this script runs under BusyBox, whose `mkdir -p` fails with
+# "Invalid argument" once SUSFS is loaded (mkdir("/") gets EINVAL, not EEXIST).
+HOOKS=/data/adb/susfs_guard_lkm_avd
+/system/bin/mkdir -p "$HOOKS/boot.d" && chmod 0700 "$HOOKS" "$HOOKS/boot.d"
 ui_print "- loads at every boot; the module card shows the result"

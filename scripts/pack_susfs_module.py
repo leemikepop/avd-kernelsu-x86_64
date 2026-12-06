@@ -20,7 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MODULE_ID = "susfs_guard_lkm_avd"
-SCRIPTS = ("customize.sh", "load.sh", "post-fs-data.sh", "service.sh", "uninstall.sh")
+SCRIPTS = ("customize.sh", "load.sh", "run-hooks.sh", "post-fs-data.sh", "service.sh", "uninstall.sh")
 EPOCH = (1980, 1, 1, 0, 0, 0)
 
 
