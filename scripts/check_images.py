@@ -68,7 +68,7 @@ class HttpFile(io.RawIOBase):
 
 
 def kernel_release(bz):
-    """Same parser as avd-ksu.py: the version string the bzImage header points at."""
+    """Same parser as avd-ksu (internal/sdk KernelRelease): the version string the bzImage header points at."""
     if bz[0x202:0x206] != b"HdrS":
         raise ValueError("not an x86 bzImage")
     off = struct.unpack_from("<H", bz, 0x20E)[0] + 0x200

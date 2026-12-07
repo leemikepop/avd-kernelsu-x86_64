@@ -1,7 +1,7 @@
 name: Release AVD LKMs
 
 # Publishes one GitHub Release per upstream version: tag "<variant>-<version>",
-# e.g. kernelsu-v3.3.1 or kernelsu-next-v3.4.2. avd-ksu.py consumes these releases.
+# e.g. kernelsu-v3.3.1 or kernelsu-next-v3.4.2. avd-ksu (cmd/avd-ksu) consumes these releases.
 # kernelsu-next-susfs is a preview built from a branch of this repository owner's KernelSU-Next
 # fork: its version is `git describe` of that commit (e.g. v3.4.2-104-gfe10a39f) and its
 # release is always a prerelease.
@@ -75,6 +75,21 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build avd-ksu
+        run: |
+          go vet ./...
+          go test ./...
+          mkdir -p release
+          # Pure Go: one Linux runner builds both. Names without a version, so
+          # releases/latest/download/<name> stays a stable link.
+          for os in windows linux; do
+            ext=; [ "$os" = windows ] && ext=.exe
+            CGO_ENABLED=0 GOOS=$os GOARCH=amd64 go build -trimpath \
+              -ldflags "-s -w -X main.version=${GITHUB_SHA::7}" -o "release/avd-ksu-${os}-x86_64${ext}" ./cmd/avd-ksu
+          done
       - name: Assemble release assets
         env:
           V: ${{ needs.check.outputs.version }}
@@ -106,7 +121,7 @@ jobs:
               ksu_susfs-x86_64) mkdir -p cli && cp "$f" cli/ksu_susfs ;;  # goes into the module zip
             esac
           done
-          cp .github/avd-targets.json avd-ksu.py release/
+          cp .github/avd-targets.json release/
           n_ko=$(ls release/*_kernelsu.ko | wc -l)
           n_t=$(jq '.targets | length' .github/avd-targets.json)
           [ "$n_ko" = "$n_t" ] || { echo "::error::expected $n_t LKMs, got $n_ko"; exit 1; }
@@ -129,9 +144,18 @@ jobs:
             [ -n "$apk" ] || { echo "::error::run $run has no manager APK"; exit 1; }
             cp "$apk" release/
             echo "$run" > manager-run.txt
+          else
+            # The upstream release's manager, unmodified, so `avd-ksu setup` can install it.
+            case "$VARIANT" in
+              kernelsu) up=tiann/KernelSU; pat="KernelSU_${V}_*-release.apk" ;;
+              kernelsu-next) up=KernelSU-Next/KernelSU-Next; pat="KernelSU_Next_${V}_*-release.apk" ;;  # not -spoofed
+            esac
+            gh release download "$V" -R "$up" -p "$pat" -D release
+            [ "$(ls release/*.apk | wc -l)" = 1 ] || { echo "::error::expected one $pat in $up $V"; exit 1; }
           fi
           ls release/ksud-*-x86_64-pc-windows-gnu.exe release/ksuinit-x86_64-* >/dev/null
-          # KernelSU-Next variants: the 16 KB aligned on-device ksud for `avd-ksu.py ksud`.
+          ls release/avd-ksu-windows-x86_64.exe release/avd-ksu-linux-x86_64 >/dev/null
+          # KernelSU-Next variants: the 16 KB aligned on-device ksud for `avd-ksu ksud`.
           if [ "$VARIANT" != kernelsu ]; then ls "release/ksud-${VARIANT}-${V}-x86_64-linux-android" >/dev/null; fi
           (cd release && sha256sum * > SHA256SUMS)
           cat release/SHA256SUMS
@@ -170,24 +194,24 @@ jobs:
               echo "| $label | \`$rel\` | [\`${sha:0:12}\`](https://android.googlesource.com/kernel/common/+/$sha) | ${links:-none} |"
             done
             echo
-            echo "Patch an AVD: \`python avd-ksu.py patch --avd <name> --variant ${VARIANT} --version ${V}\` (see README)."
+            echo "**Easiest:** download \`avd-ksu-windows-x86_64.exe\` (Windows) or \`avd-ksu-linux-x86_64\` (Linux) below and run it: it opens a page in your browser where you pick an emulator and this release, and it patches the ramdisk, installs the manager, and restarts the emulator for you. From a terminal: \`avd-ksu setup --avd <name> --variant ${VARIANT} --version ${V}\`, or \`avd-ksu patch\` for the ramdisk alone (see README)."
             if [ "$VARIANT" = kernelsu-next-susfs ]; then
               apk=$(cd release && ls *.apk)
               run=$(cat manager-run.txt)
               echo "Install the attached manager \`$apk\`: the official KernelSU-Next CI build ([run $run](https://github.com/KernelSU-Next/KernelSU-Next/actions/runs/$run)) of upstream \`dev\` at [\`${BASE:0:12}\`](https://github.com/KernelSU-Next/KernelSU-Next/commit/$BASE), the commit this branch is based on. KernelSU-Next v3.4.2's manager does not match this kernel module."
-              echo "Then install SUSFS, the attached module \`susfs_guard_lkm_avd-x86_64-${V}.zip\`, from the manager (Module > +) and reboot; \`python avd-ksu.py susfs --push --version ${V}\` copies it to the AVD's Download folder. It then loads at every boot and can be disabled or uninstalled in the manager. \`python avd-ksu.py susfs --version ${V}\` installs it from the command line instead (needs root for adb shell)."
+              echo "Then install SUSFS, the attached module \`susfs_guard_lkm_avd-x86_64-${V}.zip\`, from the manager (Module > +) and reboot; \`avd-ksu susfs --push --version ${V}\` copies it to the AVD's Download folder. It then loads at every boot and can be disabled or uninstalled in the manager. \`avd-ksu susfs --version ${V}\` installs it from the command line instead (needs root for adb shell)."
               echo
               echo "### Known limitations"
               echo
               echo "- A15, A16, A16 QPR and A17 (API 35, 36.0, 36.1, 37.0): root, SUSFS loading and hiding all work in testing."
               echo "- A13 and A14 (API 33, 34): root and SUSFS load, but hiding is partial: \`O_PATH\` opens, \`mkdir\` and directory listings still reveal a hidden path (no IBT landing pads for SUSFS's opath, kstat and create hooks on these kernels)."
-              echo "- 16 KB images (API 35, 36.0, 37.1, 37.2 \`_ps16k\`): the attached manager's \`libksud.so\` is 4 KB aligned, so it cannot install \`/data/adb/ksud\` or modules. Install the attached 16 KB aligned \`ksud-${VARIANT}-${V}-x86_64-linux-android\` once with \`python avd-ksu.py ksud --variant ${VARIANT} --version ${V}\` from a ramdisk patched with \`--allow-shell\`, cold-boot it, and install SUSFS from there with \`python avd-ksu.py susfs --version ${V}\` ([README](https://github.com/$GITHUB_REPOSITORY#kernelsu-next-on-16-kb-images))."
+              echo "- 16 KB images (API 35, 36.0, 37.1, 37.2 \`_ps16k\`): the attached manager's \`libksud.so\` is 4 KB aligned, so it cannot install \`/data/adb/ksud\` or modules. Install the attached 16 KB aligned \`ksud-${VARIANT}-${V}-x86_64-linux-android\` once with \`avd-ksu ksud --variant ${VARIANT} --version ${V}\` from a ramdisk patched with \`--allow-shell\`, cold-boot it, and install SUSFS from there with \`avd-ksu susfs --version ${V}\` (\`avd-ksu setup --allow-shell\` does all of this) ([README](https://github.com/$GITHUB_REPOSITORY#kernelsu-next-on-16-kb-images))."
               echo "- Preview builds from a fork branch: not reviewed upstream. See the [README](https://github.com/$GITHUB_REPOSITORY#preview-kernelsu-next--susfs-kernelsu-next-susfs)."
             else
-              echo "Install the matching ${VARIANT} ${V} manager APK from the upstream release."
+              echo "Install the attached manager \`$(cd release && ls *.apk)\`, the upstream release's own APK."
               if [ "$VARIANT" = kernelsu-next ]; then
                 echo
-                echo "16 KB images: the manager's \`libksud.so\` cannot run there. Install the attached 16 KB aligned \`ksud-${VARIANT}-${V}-x86_64-linux-android\` once with \`python avd-ksu.py ksud --version ${V}\` from a ramdisk patched with \`--allow-shell\`, then cold-boot (a ramdisk without \`--allow-shell\` works from then on). See the [README](https://github.com/$GITHUB_REPOSITORY#kernelsu-next-on-16-kb-images)."
+                echo "16 KB images: the manager's \`libksud.so\` cannot run there. Install the attached 16 KB aligned \`ksud-${VARIANT}-${V}-x86_64-linux-android\` once with \`avd-ksu ksud --version ${V}\` from a ramdisk patched with \`--allow-shell\`, then cold-boot (or let \`avd-ksu setup --allow-shell\` do it) (a ramdisk without \`--allow-shell\` works from then on). See the [README](https://github.com/$GITHUB_REPOSITORY#kernelsu-next-on-16-kb-images)."
               fi
             fi
             echo
@@ -201,8 +225,9 @@ jobs:
             else
               echo "- \`*_kernelsu.ko\` (GPL-2.0-only): \`kernel/\` of [$UP@$V](https://github.com/$UP/tree/$UP_SHA) (\`${UP_SHA:0:12}\`) plus the patches listed above, built against the listed \`kernel/common\` commit with the AVD kernel's own config by [$GITHUB_REPOSITORY@${GITHUB_SHA:0:7}]($REPO/tree/$GITHUB_SHA)."
               echo "- \`ksud-*\`, \`ksuinit-x86_64-*\` (GPL-3.0-or-later): $TOOLS [$UP@$V](https://github.com/$UP/tree/$UP_SHA)."
+              echo "- \`$(cd release && ls *.apk)\` (GPL-3.0-or-later): unmodified, from the upstream release [$UP@$V](https://github.com/$UP/releases/tag/$V)."
             fi
-            echo "- \`avd-ksu.py\`, \`avd-targets.json\`: Apache-2.0, from [$GITHUB_REPOSITORY@${GITHUB_SHA:0:7}]($REPO/tree/$GITHUB_SHA)."
+            echo "- \`avd-ksu-*\`, \`avd-targets.json\`: Apache-2.0, from [$GITHUB_REPOSITORY@${GITHUB_SHA:0:7}]($REPO/tree/$GITHUB_SHA)."
           } > notes.md
           cat notes.md
       - name: Publish

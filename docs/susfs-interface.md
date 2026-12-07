@@ -147,7 +147,7 @@ after that, so a front-end does not have to wait or retry:
 - After SUSFS is up in this boot (loaded by `load.sh` at post-fs-data or service, or already loaded by
   something else at post-fs-data), `load.sh` runs every `/data/adb/susfs_guard_lkm_avd/boot.d/*.sh`
   in name order with `/system/bin/sh`, as root, once per boot. It also runs them after
-  `avd-ksu.py susfs` loads a freshly installed module (stage `now`).
+  `avd-ksu susfs` loads a freshly installed module (stage `now`).
 - Environment: `SUSFS_STAGE` (`post-fs-data`, `service` or `now`), `SUSFS_VERSION` (e.g. `v2.3.0`),
   `PATH` starting with `/data/adb/ksu/bin:/system/bin`. Hooks run under `/system/bin/sh` (mksh),
   not KernelSU's BusyBox shell, so plain `mkdir`, `cp` etc. are the system's (toybox).

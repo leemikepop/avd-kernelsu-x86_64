@@ -8,7 +8,7 @@ STAGE=$1
 VERSION=$2
 HOOK_DIR=${HOOK_DIR:-/data/adb/susfs_guard_lkm_avd/boot.d}
 BOOT_ID_FILE=${BOOT_ID_FILE:-/proc/sys/kernel/random/boot_id}
-# Not in the module directory: `avd-ksu.py susfs` runs load.sh from modules_update/, later boots
+# Not in the module directory: `avd-ksu susfs` runs load.sh from modules_update/, later boots
 # run it from modules/, and one boot must not run the hooks from both.
 STAMP=${STAMP:-/data/adb/susfs_guard_lkm_avd/hooks.boot_id}
 HOOK_SH=${HOOK_SH:-/system/bin/sh}
