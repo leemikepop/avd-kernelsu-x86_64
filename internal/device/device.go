@@ -3,9 +3,9 @@ package device
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -109,8 +109,23 @@ func (a *ADB) Install(apk string) error {
 	return err
 }
 
-// WaitBoot waits for sys.boot_completed and the package manager.
-func (a *ADB) WaitBoot(timeout time.Duration) error {
+// ErrEmulatorExited: the emulator process ended (its window was closed, or it crashed).
+var ErrEmulatorExited = errors.New("the emulator closed")
+
+// sleep waits d, or returns early when ctx is done or exited is closed.
+func sleep(ctx context.Context, exited <-chan struct{}, d time.Duration) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-exited:
+		return ErrEmulatorExited
+	case <-time.After(d):
+		return nil
+	}
+}
+
+// WaitBoot waits for sys.boot_completed and the package manager. exited may be nil.
+func (a *ADB) WaitBoot(ctx context.Context, timeout time.Duration, exited <-chan struct{}) error {
 	deadline := time.Now().Add(timeout)
 	for {
 		out, _ := a.Shell("getprop sys.boot_completed")
@@ -120,13 +135,17 @@ func (a *ADB) WaitBoot(timeout time.Duration) error {
 		if time.Now().After(deadline) {
 			return errors.New("the emulator did not finish booting in time")
 		}
-		time.Sleep(3 * time.Second)
+		if err := sleep(ctx, exited, 3*time.Second); err != nil {
+			return err
+		}
 	}
 	for time.Now().Before(deadline) {
 		if _, err := a.Shell("pm path android"); err == nil {
 			return nil
 		}
-		time.Sleep(3 * time.Second)
+		if err := sleep(ctx, exited, 3*time.Second); err != nil {
+			return err
+		}
 	}
 	return errors.New("the package manager did not come up in time")
 }
@@ -185,8 +204,8 @@ func portFree(p int) bool {
 }
 
 // StartEmulator boots the AVD (with a patched ramdisk when ramdisk != "") on a free port, with
-// a visible window. Output goes to log.
-func StartEmulator(avd, ramdisk string, log io.Writer) (*Emulator, error) {
+// a visible window. Its output goes to logPath. It keeps running when avd-ksu exits.
+func StartEmulator(avd, ramdisk, logPath string) (*Emulator, error) {
 	exe, err := sdk.Exe("emulator", "emulator")
 	if err != nil {
 		return nil, err
@@ -203,9 +222,19 @@ func StartEmulator(avd, ramdisk string, log io.Writer) (*Emulator, error) {
 		}
 		args = append(args, "-ramdisk", abs)
 	}
+	// Hidden: extra emulator options, e.g. "-no-window -no-audio" for automated tests.
+	args = append(args, strings.Fields(os.Getenv("AVD_KSU_EMULATOR_ARGS"))...)
+	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
+		return nil, err
+	}
+	lf, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	defer lf.Close() // the child keeps its own handle
 	c := exec.Command(exe, args...)
-	c.Stdout, c.Stderr = log, log
-	proc.HideWindow(c) // the console window only; the emulator's own window still shows
+	c.Stdout, c.Stderr = lf, lf
+	proc.Detach(c)
 	if err := c.Start(); err != nil {
 		return nil, err
 	}

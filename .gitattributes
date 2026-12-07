@@ -2,6 +2,10 @@
 # Windows checkouts with core.autocrlf=true (CRLF breaks bash and git apply).
 *.sh    text eol=lf
 *.patch text eol=lf
+# gofmt writes LF; keep Go sources and the embedded web UI the same on every checkout.
+*.go    text eol=lf
+go.mod  text eol=lf
+internal/webui/static/** text eol=lf
 
 # Vendored third-party source: keep it byte-identical to upstream.
 third_party/** -text

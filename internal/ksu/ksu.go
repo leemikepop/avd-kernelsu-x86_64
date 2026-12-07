@@ -181,12 +181,3 @@ echo "removed (the module directory goes away at the next restart)"
 	fmt.Fprintln(log, strings.TrimSpace(out))
 	return err
 }
-
-// SusfsStatus returns the module's description line (the ✅/❌ card text), with root.
-func SusfsStatus(adb *device.ADB) (string, error) {
-	out, err := adb.Shell("su -c 'grep -h ^description= /data/adb/modules/" + SusfsModuleID + "/module.prop'")
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimPrefix(strings.TrimSpace(out), "description="), nil
-}

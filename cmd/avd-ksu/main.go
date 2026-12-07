@@ -28,6 +28,8 @@ const usage = `avd-ksu %s: root a stock Android Studio AVD (x86_64) with KernelS
 
 Without arguments it opens the graphical interface in your browser.
 
+  avd-ksu setup   --avd <name> [--variant V] [--version V] [--allow-shell] [--in-place]   (patch, boot, install the manager, restart)
+  avd-ksu start   --avd <name>   (boot an AVD set up by avd-ksu with its patched ramdisk)
   avd-ksu list
   avd-ksu patch   --avd <name> [--variant kernelsu|kernelsu-next|kernelsu-next-susfs] [--version V] [--out FILE] [--allow-shell]
   avd-ksu restore --avd <name>
@@ -54,7 +56,7 @@ func run(args []string) error {
 	}
 	cmds := map[string]func([]string) error{
 		"list": cmdList, "status": cmdStatus, "patch": cmdPatch, "restore": cmdRestore,
-		"ksud": cmdKsud, "susfs": cmdSusfs, "gui": runGUI, "setup": cmdSetup,
+		"ksud": cmdKsud, "susfs": cmdSusfs, "gui": runGUI, "setup": cmdSetup, "start": cmdStart,
 	}
 	switch args[0] {
 	case "-h", "--help", "help":

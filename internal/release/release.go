@@ -108,12 +108,10 @@ func compareKeys(a, b []int) int {
 	return len(a) - len(b)
 }
 
-// Find returns the release of variant for an exact version, or with version "" the highest
-// non-prerelease version (the highest prerelease when the variant has only prereleases, as the
-// kernelsu-next-susfs preview does).
-func Find(variant, version string) (*Release, error) {
+// List returns the releases of variant, newest version first (drafts left out).
+func List(variant string) ([]*Release, error) {
 	prefix := variant + "-"
-	var stable, pre []*Release
+	var out []*Release
 	for page := 1; page <= 10; page++ {
 		resp, err := get(fmt.Sprintf("%s/repos/%s/releases?per_page=100&page=%d", APIBase, Repo, page), true)
 		if err != nil {
@@ -126,42 +124,53 @@ func Find(variant, version string) (*Release, error) {
 			return nil, fmt.Errorf("release list: %w", err)
 		}
 		for _, r := range rels {
-			if r.Draft || !strings.HasPrefix(r.TagName, prefix) {
-				continue
-			}
-			ver := r.TagName[len(prefix):]
-			if !strings.HasPrefix(ver, "v") { // "kernelsu-" must not match "kernelsu-next-..."
-				continue
-			}
-			if version != "" {
-				if ver == version {
-					return r, nil
-				}
-			} else if r.Prerelease {
-				pre = append(pre, r)
-			} else {
-				stable = append(stable, r)
+			// "kernelsu-" must not match "kernelsu-next-...": the version starts with v.
+			if !r.Draft && strings.HasPrefix(r.TagName, prefix+"v") {
+				out = append(out, r)
 			}
 		}
 		if len(rels) < 100 {
 			break
 		}
 	}
-	cands := stable
-	if len(cands) == 0 {
-		cands = pre
-	}
-	if len(cands) == 0 {
-		v := version
-		if v == "" {
-			v = "(latest)"
-		}
-		return nil, fmt.Errorf("no release for %s %s in %s", variant, v, Repo)
-	}
-	sort.SliceStable(cands, func(i, j int) bool {
-		return compareKeys(VersionKey(cands[i].TagName[len(prefix):]), VersionKey(cands[j].TagName[len(prefix):])) > 0
+	sort.SliceStable(out, func(i, j int) bool {
+		return compareKeys(VersionKey(out[i].Version(variant)), VersionKey(out[j].Version(variant))) > 0
 	})
-	return cands[0], nil
+	return out, nil
+}
+
+// Version is the tag without the "<variant>-" prefix.
+func (r *Release) Version(variant string) string { return strings.TrimPrefix(r.TagName, variant+"-") }
+
+// Find returns the release of variant for an exact version, or with version "" the highest
+// non-prerelease version (the highest prerelease when the variant has only prereleases, as the
+// kernelsu-next-susfs preview does).
+func Find(variant, version string) (*Release, error) {
+	rels, err := List(variant)
+	if err != nil {
+		return nil, err
+	}
+	var latestPre *Release
+	for _, r := range rels {
+		switch {
+		case version != "":
+			if r.Version(variant) == version {
+				return r, nil
+			}
+		case !r.Prerelease:
+			return r, nil
+		case latestPre == nil:
+			latestPre = r
+		}
+	}
+	if version == "" && latestPre != nil {
+		return latestPre, nil
+	}
+	v := version
+	if v == "" {
+		v = "(latest)"
+	}
+	return nil, fmt.Errorf("no release for %s %s in %s", variant, v, Repo)
 }
 
 // Assets are the files of one release, from GitHub (cached) or from a local directory.
