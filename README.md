@@ -34,7 +34,9 @@ You need Android Studio's emulator on a **Windows or Linux** x86_64 PC, and an A
 
 avd-ksu then patches a copy of the emulator's ramdisk, starts the emulator, installs the matching
 manager app, opens it, and restarts the emulator once. This takes about five minutes: leave the emulator
-alone until the page says *Done!*. The manager then shows *Working (LKM)*, and apps can request root.
+alone until the page says *Done*. The manager then shows *Working (LKM)*, and apps can request root.
+The **Command log** at the bottom of the page lists every command avd-ksu runs for you (`ksud`,
+`emulator`, `adb`) with its output, so you can see exactly what it did or repeat a step by hand.
 
 | Root solution | Manager app | Notes |
 | :--- | :--- | :--- |
@@ -79,7 +81,7 @@ kernel) or to move to a newer release.
 | *Close this emulator first* | Close the emulator window, then click **Refresh**. |
 | *16 KB page images need "Allow root for adb shell"* | Tick that option (KernelSU Next on `_ps16k` images). |
 | *Cannot reach GitHub* | avd-ksu downloads the release files from GitHub (then caches them). Without a token GitHub allows 60 requests an hour; set `GITHUB_TOKEN` if you hit that limit. |
-| *Failed: …* | Open **Details** for the full log. The emulator's own output is in the `logs` folder next to the patched ramdisks. avd-ksu stops the emulator cleanly; running setup again is safe and never wipes the AVD. |
+| *Failed: …* | The **Command log** at the bottom of the page shows each command and what it printed; the last ones show what went wrong. The emulator's own output is in the `logs` folder next to the patched ramdisks. avd-ksu stops the emulator cleanly; running setup again is safe and never wipes the AVD. |
 
 Tips: for Android 16 QPR (API 36.1) with LSPosed or Zygisk, give the AVD at least 4096 MB of RAM. If a
 reboot from the manager ever hangs, close the emulator and use **Start** instead.
