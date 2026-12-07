@@ -82,7 +82,9 @@ def main():
             "Sets no rules.\n")
     sources = (f"SUSFS guard LKM module, kernelsu-next-susfs {a.version}\n"
                f"Kernels: {labels}\n"
-               "lib/*.ko: GPL-2.0-only. Scripts: Apache-2.0, from "
+               "lib/*.ko: GPL-2.0-only, the SUSFS guard LKM of https://github.com/inforcqb/susfs4ksu-lkm as "
+               "carried in KernelSU-Next kernel/susfs, built per AVD kernel (see the Built from line).\n"
+               "Scripts: Apache-2.0, from "
                "https://github.com/leemikepop/avd-kernelsu-x86_64/tree/main/susfs-module\n"
                "bin/ksu_susfs: GPL-3.0, the unmodified ksu_susfs of simonpunk/susfs4ksu "
                "6937dd3a4e84b01159949e737cb0d1c448f105f0, built for x86_64. Source and license: "

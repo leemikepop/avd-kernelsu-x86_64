@@ -117,7 +117,7 @@ KernelSU-Next CI manager build of the upstream commit the branch is based on; us
 `avd-ksu.py` attached to any release (stable or preview) knows this variant; with
 `--variant kernelsu-next-susfs` it picks the newest preview prerelease.
 
-SUSFS ships as a KernelSU module zip, `susfs-module-kernelsu-next-susfs-<version>.zip`, attached to the
+SUSFS ships as a KernelSU module zip, `susfs_guard_lkm_avd-x86_64-<version>.zip`, attached to the
 release. It also installs the `ksu_susfs` command-line tool for setting rules
 ([details](#setting-susfs-rules-ksu_susfs)). On a 4 KB image, install it from the manager like any other module:
 
@@ -127,7 +127,7 @@ emulator -avd API36.0-GAPPS -ramdisk ksun-susfs-API36.0.img -no-snapshot-load
 # install and open the release's manager APK, then restart once (manager > Reboot)
 # copy the release's module zip to the AVD's Download folder (no root needed):
 python avd-ksu.py susfs --push
-# manager > Module > + > Downloads > susfs-module-....zip > OK, then Reboot
+# manager > Module > + > Downloads > susfs_guard_lkm_avd-x86_64-....zip > OK, then Reboot
 ```
 
 The module card then shows the result, e.g. *SUSFS v2.3.0 loaded (a16-api36.0-6.6.ko, post-fs-data)*,
@@ -237,7 +237,7 @@ the [in-place mode](#alternative-patch-the-sdk-ramdisk-in-place) is the exceptio
 
 ## SUSFS preview details
 
-The release's `susfs-module-kernelsu-next-susfs-<version>.zip` is a KernelSU module (id
+The release's `susfs_guard_lkm_avd-x86_64-<version>.zip` is a KernelSU module (id
 `susfs_guard_lkm_avd`) that holds the SUSFS build of every supported AVD kernel and at each boot loads
 the one whose kernel release matches exactly (`ksud insmod`, at post-fs-data, retried at service). Its
 card in the manager's module list shows whether the load worked (details in
@@ -304,7 +304,7 @@ Each release corresponds to one upstream version and is tagged `<variant>-<versi
 | :--- | :--- |
 | `<target>_<variant>-<version>_kernelsu.ko` | LKM for one AVD kernel |
 | `<target>_kernelsu-next-susfs-<version>_susfs_guard_lkm.ko` | SUSFS guard LKM (`kernelsu-next-susfs` only) |
-| `susfs-module-kernelsu-next-susfs-<version>.zip` | the same LKMs as a KernelSU module that loads the matching one at boot, plus the x86_64 `ksu_susfs` tool (`kernelsu-next-susfs` only) |
+| `susfs_guard_lkm_avd-x86_64-<version>.zip` | the same LKMs as a KernelSU module that loads the matching one at boot, plus the x86_64 `ksu_susfs` tool (`kernelsu-next-susfs` only) |
 | `KernelSU_Next_*.apk` | official upstream CI manager build (`kernelsu-next-susfs` only) |
 | `ksud-<variant>-<version>-<triple>[.exe]` | host `ksud` (Windows, Linux, macOS) used for `boot-patch` |
 | `ksuinit-x86_64-<variant>-<version>` | `ksuinit` placed into the ramdisk as `/init` |

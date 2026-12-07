@@ -33,7 +33,7 @@ from pathlib import Path
 REPO = os.environ.get("AVD_KSU_REPO", "leemikepop/avd-kernelsu-x86_64")
 VARIANTS = ("kernelsu", "kernelsu-next", "kernelsu-next-susfs")
 SUSFS_VARIANT = "kernelsu-next-susfs"   # preview: KernelSU-Next fork + the SUSFS guard LKM
-SUSFS_MODULE_ID = "susfs_guard_lkm_avd"   # the release's susfs-module-*.zip (susfs-module/)
+SUSFS_MODULE_ID = "susfs_guard_lkm_avd"   # the release's susfs_guard_lkm_avd-x86_64-*.zip (susfs-module/)
 SUSFS_KO = "/data/adb/susfs_guard_lkm.ko"                    # --legacy install
 SUSFS_SCRIPT = "/data/adb/post-fs-data.d/50-susfs-guard.sh"  # --legacy install
 STOCK_SUFFIX = ".stock"          # our backup of the untouched ramdisk
@@ -440,7 +440,7 @@ def cmd_susfs(a):
         # No root needed: copy the module zip to the AVD's Download folder and let the user install
         # it from the manager (Module > Install), where it can later be disabled or uninstalled.
         assets = Assets(SUSFS_VARIANT, a.version, a.assets_dir)
-        zname = f"susfs-module-{SUSFS_VARIANT}-{assets.version}.zip"
+        zname = f"{SUSFS_MODULE_ID}-x86_64-{assets.version}.zip"
         if zname not in assets.files:
             die(f"{SUSFS_VARIANT} {assets.version} has no {zname} (older release); use --legacy")
         if run("shell", "getconf PAGESIZE").strip() == "16384":
@@ -488,7 +488,7 @@ echo "removed (the module directory goes away at the next restart)"
 
     if not a.legacy:
         assets = Assets(SUSFS_VARIANT, a.version, a.assets_dir)
-        zname = f"susfs-module-{SUSFS_VARIANT}-{assets.version}.zip"
+        zname = f"{SUSFS_MODULE_ID}-x86_64-{assets.version}.zip"
         if zname not in assets.files:
             die(f"{SUSFS_VARIANT} {assets.version} has no {zname} (older release); use --legacy")
         run("push", str(assets.get(zname)), "/data/local/tmp/susfs-module.zip")
