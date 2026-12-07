@@ -117,7 +117,7 @@ jobs:
             fork_sha=$(gh api "repos/$OWNER/KernelSU-Next/commits/$REF" --jq .sha)
             [ -f cli/ksu_susfs ] || { echo "::error::no ksu_susfs artifact"; exit 1; }
             python3 scripts/pack_susfs_module.py --ko-dir release --cli cli/ksu_susfs --version "$V" \
-              --out "release/susfs-module-${VARIANT}-${V}.zip" \
+              --out "release/susfs_guard_lkm_avd-x86_64-${V}.zip" \
               --source "Built from https://github.com/$OWNER/KernelSU-Next/tree/$fork_sha by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"
             # No KernelSU-Next release has this kernel's uapi: attach the official manager that
             # upstream CI built from the fork's base commit on dev (signed with the upstream key).
@@ -175,7 +175,7 @@ jobs:
               apk=$(cd release && ls *.apk)
               run=$(cat manager-run.txt)
               echo "Install the attached manager \`$apk\`: the official KernelSU-Next CI build ([run $run](https://github.com/KernelSU-Next/KernelSU-Next/actions/runs/$run)) of upstream \`dev\` at [\`${BASE:0:12}\`](https://github.com/KernelSU-Next/KernelSU-Next/commit/$BASE), the commit this branch is based on. KernelSU-Next v3.4.2's manager does not match this kernel module."
-              echo "Then install SUSFS, the attached module \`susfs-module-${VARIANT}-${V}.zip\`, from the manager (Module > +) and reboot; \`python avd-ksu.py susfs --push --version ${V}\` copies it to the AVD's Download folder. It then loads at every boot and can be disabled or uninstalled in the manager. \`python avd-ksu.py susfs --version ${V}\` installs it from the command line instead (needs root for adb shell)."
+              echo "Then install SUSFS, the attached module \`susfs_guard_lkm_avd-x86_64-${V}.zip\`, from the manager (Module > +) and reboot; \`python avd-ksu.py susfs --push --version ${V}\` copies it to the AVD's Download folder. It then loads at every boot and can be disabled or uninstalled in the manager. \`python avd-ksu.py susfs --version ${V}\` installs it from the command line instead (needs root for adb shell)."
               echo
               echo "### Known limitations"
               echo
@@ -194,8 +194,8 @@ jobs:
             echo "### Sources and licenses"
             echo
             if [ "$VARIANT" = kernelsu-next-susfs ]; then
-              echo "- \`susfs-module-*.zip\`: the \`*_susfs_guard_lkm.ko\` below (GPL-2.0-only) with the loader scripts of [\`susfs-module/\`]($REPO/tree/$GITHUB_SHA/susfs-module) (Apache-2.0), and \`bin/ksu_susfs\` (GPL-3.0): the unmodified SUSFS command-line tool, built for x86_64 from [\`third_party/ksu_susfs/\`]($REPO/tree/$GITHUB_SHA/third_party/ksu_susfs) (simonpunk/susfs4ksu \`6937dd3a\`)."
-              echo "- \`*_kernelsu.ko\`, \`*_susfs_guard_lkm.ko\` (GPL-2.0-only): \`kernel/\` and \`kernel/susfs/\` of [$UP@${UP_SHA:0:12}](https://github.com/$UP/tree/$UP_SHA) plus the patches listed above, built against the listed \`kernel/common\` commit with the AVD kernel's own config by [$GITHUB_REPOSITORY@${GITHUB_SHA:0:7}]($REPO/tree/$GITHUB_SHA)."
+              echo "- \`susfs_guard_lkm_avd-x86_64-*.zip\`: the \`*_susfs_guard_lkm.ko\` below (GPL-2.0-only) with the loader scripts of [\`susfs-module/\`]($REPO/tree/$GITHUB_SHA/susfs-module) (Apache-2.0), and \`bin/ksu_susfs\` (GPL-3.0): the unmodified SUSFS command-line tool, built for x86_64 from [\`third_party/ksu_susfs/\`]($REPO/tree/$GITHUB_SHA/third_party/ksu_susfs) (simonpunk/susfs4ksu \`6937dd3a\`)."
+              echo "- \`*_kernelsu.ko\`, \`*_susfs_guard_lkm.ko\` (GPL-2.0-only): \`kernel/\` and \`kernel/susfs/\` (the SUSFS guard LKM of [inforcqb/susfs4ksu-lkm](https://github.com/inforcqb/susfs4ksu-lkm), synced into KernelSU-Next) of [$UP@${UP_SHA:0:12}](https://github.com/$UP/tree/$UP_SHA) plus the patches listed above, built against the listed \`kernel/common\` commit with the AVD kernel's own config by [$GITHUB_REPOSITORY@${GITHUB_SHA:0:7}]($REPO/tree/$GITHUB_SHA)."
               echo "- \`ksud-*\`, \`ksuinit-x86_64-*\` (GPL-3.0-or-later): built from [$UP@${UP_SHA:0:12}](https://github.com/$UP/tree/$UP_SHA)."
               echo "- \`$(cd release && ls *.apk)\` (GPL-3.0-or-later): unmodified upstream CI build of [KernelSU-Next/KernelSU-Next@${BASE:0:12}](https://github.com/KernelSU-Next/KernelSU-Next/tree/$BASE)."
             else
