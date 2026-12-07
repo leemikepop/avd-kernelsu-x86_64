@@ -2,7 +2,7 @@
 # Load the susfs_guard_lkm.ko built for this AVD's exact kernel, once per boot.
 #   load.sh post-fs-data | service | now
 # post-fs-data is the normal load; service retries a load that failed earlier in the boot;
-# `now` is `avd-ksu.py susfs` loading a freshly installed (staged) copy without a restart.
+# `now` is `avd-ksu susfs` (or `avd-ksu setup`) loading a freshly installed (staged) copy without a restart.
 # The outcome goes to load.log and to module.prop's description, which the manager shows on
 # the module card.
 MODDIR=${0%/*}

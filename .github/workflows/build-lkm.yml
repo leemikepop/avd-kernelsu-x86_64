@@ -192,7 +192,7 @@ jobs:
           - { triple: x86_64-apple-darwin, os: macos-latest }
           - { triple: aarch64-apple-darwin, os: macos-latest }
           # On-device ksud for 16 KB page-size images: the KernelSU-Next manager's libksud.so is
-          # 4 KB aligned and cannot run there; `avd-ksu.py ksud` installs this one instead.
+          # 4 KB aligned and cannot run there; `avd-ksu ksud` installs this one instead.
           - { triple: x86_64-linux-android, os: ubuntu-latest }
     runs-on: ${{ matrix.os }}
     name: ksud (${{ matrix.triple }})
