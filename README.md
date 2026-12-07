@@ -7,53 +7,107 @@ only the system image's `ramdisk.img` is patched to load `kernelsu.ko` at boot.
 > Looking for the old approach that rebuilds the whole GKI kernel (`bzImage`), or for arm64 hosts?
 > It lives on the [`legacy-gki-build`](../../tree/legacy-gki-build) branch.
 
-## Usage
+## Quick start
 
-Requires an x86_64 AVD whose kernel is listed under [Supported AVDs](#supported-avds), on a Windows or
-Linux host. Everything is done by `avd-ksu`, one program with no dependencies.
+You need Android Studio's emulator on a **Windows or Linux** x86_64 PC, and an AVD made from an
+**x86_64 Google Play** system image whose kernel is listed under [Supported AVDs](#supported-avds)
+(Android 13 to 17). No Python, shell or kernel build is needed.
 
-### Get `avd-ksu`
+1. **Download `avd-ksu`** from the [latest release](../../releases/latest):
 
-Download it from the [latest release](../../releases/latest):
+   | Host | File |
+   | :--- | :--- |
+   | Windows | [`avd-ksu-windows-x86_64.exe`](https://github.com/leemikepop/avd-kernelsu-x86_64/releases/latest/download/avd-ksu-windows-x86_64.exe) |
+   | Linux | [`avd-ksu-linux-x86_64`](https://github.com/leemikepop/avd-kernelsu-x86_64/releases/latest/download/avd-ksu-linux-x86_64), then `chmod +x avd-ksu-linux-x86_64` |
 
-| Host | File |
+   The program is not code-signed. If Windows says *Windows protected your PC*, choose
+   *More info > Run anyway*. The release's `SHA256SUMS` lists its checksum.
+2. **Run it.** Double-click the `.exe` (Linux: `./avd-ksu-linux-x86_64`). A console window opens and
+   your browser shows the avd-ksu page. Keep the console open while you use the page; closing it quits
+   avd-ksu (an emulator it started keeps running).
+3. **On the page:**
+   1. choose **KernelSU**, **KernelSU Next** or **KernelSU Next + SUSFS (preview)**, and a version
+      (*Latest* unless you need an older one);
+   2. pick your emulator in the list (*Kernel* says whether there is a build for it, and the emulator must
+      be closed);
+   3. click **Root the selected emulator**.
+
+avd-ksu then patches a copy of the emulator's ramdisk, starts the emulator, installs the matching
+manager app, opens it, and restarts the emulator once. This takes about five minutes: leave the emulator
+alone until the page says *Done*. The manager then shows *Working (LKM)*, and apps can request root.
+The **Command log** at the bottom of the page lists every command avd-ksu runs for you (`ksud`,
+`emulator`, `adb`) with its output, so you can see exactly what it did or repeat a step by hand.
+
+| Root solution | Manager app | Notes |
+| :--- | :--- | :--- |
+| KernelSU | KernelSU (`me.weishu.kernelsu`) | works on 4 KB and 16 KB page images |
+| KernelSU Next | KernelSU Next (`com.rifsxd.ksunext`) | 16 KB page images need *Allow root for adb shell* ([why](#kernelsu-next-on-16-kb-images)) |
+| KernelSU Next + SUSFS | the KernelSU Next build attached to the preview release | **preview**, not an upstream release; also installs the SUSFS module ([details](#susfs-preview-details)) |
+
+### Options
+
+- **Allow root for adb shell during setup** (off by default). avd-ksu boots a second, setup-only
+  ramdisk in which `adb shell su` works, and uses it to install `ksud` and the SUSFS module itself.
+  The last restart always uses the normal ramdisk, so adb shell has no root afterwards (grant *Shell* in
+  the manager if you want it). Required for KernelSU Next on 16 KB page images. Without it, the SUSFS
+  preview pauses and asks you to install the module in the manager (*Module > + > Downloads >*
+  `susfs_guard_lkm_avd-x86_64-….zip`), then press **Continue**; do not reboot from the manager there.
+- **Advanced > Patch the SDK ramdisk itself** (off by default). By default the SDK's `ramdisk.img` is
+  left alone and avd-ksu keeps the patched copy in its own folder (shown at the bottom of the page). With
+  this option the SDK image itself is patched (the original is kept as `ramdisk.img.stock`), so a cold
+  boot from Android Studio has root too, but **every AVD that uses the same system image** is affected.
+
+### After setup
+
+Each emulator row has buttons for later:
+
+- **Start** boots the emulator with its patched ramdisk. **Copy start command** gives the same as one
+  `emulator …` command line, and `avd-ksu start --avd <name>` does it from a terminal. Started from
+  Android Studio's Device Manager, the emulator boots the stock ramdisk: no root, nothing broken (unless
+  you patched the SDK ramdisk itself).
+- **Restore** removes avd-ksu's patch (or puts the SDK's stock ramdisk back). The manager app and
+  everything on the AVD stay.
+- **Remove SUSFS** uninstalls the SUSFS module (needs root for adb shell; the manager's module list does
+  the same).
+
+Run setup again after updating the system image in SDK Manager (a new image revision can bring a new
+kernel) or to move to a newer release.
+
+### If something goes wrong
+
+| Message | What to do |
 | :--- | :--- |
-| Windows | [`avd-ksu-windows-x86_64.exe`](https://github.com/leemikepop/avd-kernelsu-x86_64/releases/latest/download/avd-ksu-windows-x86_64.exe) |
-| Linux | [`avd-ksu-linux-x86_64`](https://github.com/leemikepop/avd-kernelsu-x86_64/releases/latest/download/avd-ksu-linux-x86_64) (run `chmod +x avd-ksu-linux-x86_64` once) |
+| *No build for this kernel* | The AVD's image is not in [Supported AVDs](#supported-avds) (a different image type or revision). Use an x86_64 Google Play image at its latest revision. |
+| *Close this emulator first* | Close the emulator window, then click **Refresh**. |
+| *16 KB page images need "Allow root for adb shell"* | Tick that option (KernelSU Next on `_ps16k` images). |
+| *Cannot reach GitHub* | avd-ksu downloads the release files from GitHub (then caches them). Without a token GitHub allows 60 requests an hour; set `GITHUB_TOKEN` if you hit that limit. |
+| *Failed: …* | The **Command log** at the bottom of the page shows each command and what it printed; the last ones show what went wrong. The emulator's own output is in the `logs` folder next to the patched ramdisks. avd-ksu stops the emulator cleanly; running setup again is safe and never wipes the AVD. |
 
-The program is not code-signed: on first start Windows SmartScreen may say *Windows protected your PC*;
-choose *More info > Run anyway*. Each release lists its SHA-256 in `SHA256SUMS`.
+Tips: for Android 16 QPR (API 36.1) with LSPosed or Zygisk, give the AVD at least 4096 MB of RAM. If a
+reboot from the manager ever hangs, close the emulator and use **Start** instead.
 
-### The easy way: one click
+## Command line
 
-Double-click `avd-ksu-windows-x86_64.exe` (on Linux run `./avd-ksu-linux-x86_64`). A console window
-opens and your browser shows the avd-ksu page; keep the window open while you use it.
+Everything on the page is also a command, and the steps below show how to do it by hand:
 
-1. Choose KernelSU, KernelSU Next or the SUSFS preview, and a version (default: the newest).
-2. Pick your emulator. The list shows whether there is a build for its kernel.
-3. Click **Root the selected emulator**.
+```text
+avd-ksu                     open the page (same as avd-ksu gui; --no-browser only prints its address)
+avd-ksu setup   --avd <name> [--variant V] [--version V] [--allow-shell] [--in-place]
+avd-ksu start   --avd <name>
+avd-ksu list                AVDs, kernels, whether they are supported
+avd-ksu patch   --avd <name> [--variant V] [--version V] [--out FILE] [--allow-shell]
+avd-ksu restore --avd <name>
+avd-ksu status  --avd <name>
+avd-ksu susfs   [--serial emulator-5554] [--version V] [--push | --remove]
+avd-ksu ksud    [--serial emulator-5554] [--variant V] [--version V]
+```
 
-avd-ksu then patches a copy of the ramdisk, starts the emulator, installs the manager app of the same
-release, opens it, and restarts the emulator once. For the SUSFS preview it also installs the SUSFS
-module. It takes about five minutes; leave the emulator alone until the page says *Done*.
-
-- **Allow root for adb shell during setup**: avd-ksu then installs `ksud` and the SUSFS module itself.
-  KernelSU-Next on 16 KB images needs it (see [below](#kernelsu-next-on-16-kb-images)). Without it, the
-  page asks you to install the SUSFS module in the manager and press *Continue*. Root for adb shell is
-  off again at the end either way.
-- By default the SDK's `ramdisk.img` is not touched: the patched copy is kept in avd-ksu's folder, and
-  the page's **Start** button (or the copied start command) boots the emulator with it. Started from
-  Android Studio, the emulator boots without root. **Advanced > Patch the SDK ramdisk itself** roots the
-  image instead, so Android Studio's cold boot has root too, but every AVD on that system image is
-  affected ([details](#alternative-patch-the-sdk-ramdisk-in-place)). **Restore** undoes either.
-
-The same from a terminal: `avd-ksu setup --avd <name> [--variant kernelsu-next] [--allow-shell] [--in-place]`,
-and `avd-ksu start --avd <name>` to boot it later. `avd-ksu -h` lists every command.
+`V` for `--variant` is `kernelsu` (default), `kernelsu-next` or `kernelsu-next-susfs`; without
+`--version` the newest release is used. `avd-ksu <command> -h` lists a command's options.
 
 ### Step by step
 
-The sections below do the same by hand, one command at a time. Follow the one that matches your case;
-each has every step in order.
+Pick the one section that matches your case; each has every step in order.
 
 | Case | Section |
 | :--- | :--- |
@@ -70,7 +124,7 @@ All sections except the last write the patched ramdisk to its own file (`--out`)
 `-ramdisk`, which leaves the SDK's `ramdisk.img` untouched (see [How patching works](#how-patching-works)).
 The examples use one AVD per API level named `API<level>-GAPPS` (e.g. `API33-GAPPS`, `API36.0-GAPPS`,
 `API36.1-GAPPS`; keep `.0`/`.1` because 36.0 and 36.1 use different kernels). Use your AVD's name from
-`avd-ksu list`.
+`avd-ksu list`. The manager APKs are attached to each release.
 
 Every section ends the setup with one restart: the manager installs `/data/adb/ksud` when you first open
 it, and ksud's boot stages (modules, `post-fs-data` scripts) only run on the next boot. Reboot from the
@@ -116,7 +170,8 @@ aligned LOAD segments, which cannot run on a 16 KB image. Without `/data/adb/ksu
 boot stages, and the manager cannot get root itself, so it cannot grant root to anything either. The
 releases therefore attach a 16 KB aligned build, `ksud-<variant>-<version>-x86_64-linux-android`, and
 `avd-ksu ksud` installs it from adb shell. That one step needs root for adb shell, i.e. a ramdisk
-patched with `--allow-shell`:
+patched with `--allow-shell` (`avd-ksu setup --allow-shell`, or the page with *Allow root for adb shell*,
+does all of the following by itself):
 
 ```sh
 avd-ksu patch --avd API37.1-GAPPS --variant kernelsu-next --allow-shell --out ksun-shell.img
@@ -252,7 +307,7 @@ named in that kernel's Android CI build manifest, with the kernel's own config (
 ## How patching works
 
 On first use `avd-ksu` downloads the `kernelsu.ko` for your AVD's kernel and the `ksud` / `ksuinit`
-binaries for your host from this repository's [Releases](../../releases) (verified against `SHA256SUMS`)
+binaries for your host (and, for `setup`, the manager APK) from this repository's [Releases](../../releases) (verified against `SHA256SUMS`)
 and caches them in `~/.cache/avd-ksu` (override with `AVD_KSU_CACHE`). Without `--version` it uses the
 newest stable release of the chosen variant: `kernelsu-vX.Y.Z` or `kernelsu-next-vX.Y.Z` (for the
 `kernelsu-next-susfs` preview, which only has prereleases, the newest prerelease).
@@ -276,9 +331,6 @@ card in the manager's module list shows whether the load worked (details in
   refused on 16 KB images, where the manager cannot install modules).
 - Without options it installs the zip with `/data/adb/ksud module install` and loads the module right
   away; `--remove` unloads and uninstalls it. Both need root for adb shell.
-- `--legacy` keeps the older way for releases without the zip: copy the matching `.ko` to `/data/adb`
-  and load it from `/data/adb/post-fs-data.d/50-susfs-guard.sh` (installing the module removes that
-  script).
 
 ### Setting SUSFS rules: `ksu_susfs`
 
