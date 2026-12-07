@@ -1,46 +1,5 @@
 "use strict";
 
-const T = {
-  en: {},
-  "zh-TW": {
-    tagline: "用 KernelSU 讓 Android Studio 模擬器（x86_64）取得 root，不必重編核心。",
-    quit: "結束",
-    chooseTitle: "選擇要安裝的內容",
-    variant: "Root 方案",
-    variantSusfs: "KernelSU Next + SUSFS（預覽版）",
-    version: "版本",
-    latest: "最新版",
-    allowShell: "設定期間允許 adb shell 取得 root",
-    allowShellHelp: "勾選後，avd-ksu 會自己安裝 ksud 和 SUSFS 模組。16 KB 分頁的映像必須勾選。結束時會再把 adb shell 的 root 關掉。",
-    advanced: "進階",
-    inPlace: "直接修改 SDK 的 ramdisk",
-    inPlaceHelp: "這樣從 Android Studio 冷開機就有 root，但所有使用同一個系統映像的 AVD 都會受影響，SDK 更新映像時也會被蓋掉。預設 avd-ksu 會另存一份 patch 過的 ramdisk，並用它啟動模擬器。",
-    avdTitle: "選擇模擬器",
-    refresh: "重新整理",
-    colName: "名稱", colAndroid: "Android", colSupport: "核心", colRoot: "Root", colActions: "操作",
-    noAvds: "找不到模擬器。請先在 Android Studio 的 Device Manager 建立一台使用 x86_64 Google Play 系統映像的模擬器。",
-    goTitle: "開始 root",
-    goHelp: "avd-ksu 會 patch ramdisk、啟動模擬器、安裝管理器 App，再重開一次。完成前（約 5 分鐘）請不要操作模擬器。",
-    go: "Root 選取的模擬器",
-    continue: "繼續",
-    cancel: "停止",
-    log: "詳細記錄",
-    dataDir: "patch 過的 ramdisk 存放在",
-    supported: "支援", unsupported: "不支援這個核心", running: "執行中",
-    rootNone: "—", rootSetup: "已設定：{0} {1}", rootInPlace: "SDK ramdisk 已 patch",
-    start: "啟動", copy: "複製啟動指令", copied: "已複製", restore: "還原", susfsRemove: "移除 SUSFS",
-    whyPick: "先在上面選一台模擬器。", whyUnsupported: "這台模擬器的核心沒有對應的版本。",
-    whyRunning: "請先關閉這台模擬器。", why16k: "16 KB 映像需要勾選「允許 adb shell 取得 root」。",
-    whyBusy: "正在進行設定。",
-    confirmInPlace: "會修改 SDK 的 ramdisk.img，影響所有使用這個系統映像的 AVD。確定嗎？",
-    confirmRestore: "還原 {0}？會移除 avd-ksu 的 patch（AVD 裡已安裝的管理器和資料不會被刪除）。",
-    finishedOk: "完成！", finishedErr: "失敗：{0}", stopped: "已停止。",
-    step_patch: "Patch ramdisk", step_boot1: "啟動模擬器", step_manager: "安裝管理器 App",
-    step_open: "開啟管理器", step_ksud: "安裝 16 KB 對齊的 ksud", step_boot2: "重新啟動模擬器",
-    step_verify: "檢查 root", step_susfs: "安裝 SUSFS 模組", step_boot3: "用最終的 ramdisk 重新啟動",
-    loading: "讀取中…", networkErr: "無法連線到 GitHub：{0}",
-  },
-};
 const EN = {
   latest: "Latest", supported: "Supported", unsupported: "No build for this kernel", running: "running",
   rootNone: "—", rootSetup: "Set up: {0} {1}", rootInPlace: "SDK ramdisk patched",
@@ -56,9 +15,8 @@ const EN = {
   step_verify: "Check root", step_susfs: "Install the SUSFS module", step_boot3: "Restart with the final ramdisk",
   loading: "Loading…", networkErr: "Cannot reach GitHub: {0}",
 };
-const lang = (navigator.languages || [navigator.language]).some(l => /^zh(-(TW|HK|Hant))?/i.test(l)) ? "zh-TW" : "en";
 function t(key, ...args) {
-  let s = (T[lang] && T[lang][key]) || EN[key] || key;
+  let s = EN[key] || key;
   args.forEach((a, i) => { s = s.replace("{" + i + "}", a); });
   return s;
 }
@@ -72,7 +30,11 @@ async function api(path, body) {
   };
   const r = await fetch("/api/" + path, opt);
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || r.statusText);
+  if (!r.ok) {
+    const err = new Error(data.error || r.statusText);
+    err.log = data.log;
+    throw err;
+  }
   return data;
 }
 
@@ -164,8 +126,11 @@ async function act(what, name) {
   showMsg("");
   try {
     const r = await api(what, { avd: name });
+    logBlock(r.log);
     if (r.message) showMsg(r.message, "ok");
   } catch (e) {
+    logBlock(e.log);
+    appendLog("# " + what + " " + name + " failed: " + e.message);
     showMsg(e.message, "error");
   }
   setTimeout(loadAVDs, what === "start" ? 3000 : 300);
@@ -187,6 +152,23 @@ async function copy(text, btn) {
   }
 }
 
+// ---- command log
+function appendLog(line) {
+  const log = $("#log");
+  $("#log-empty")?.remove();
+  const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
+  let cls = "";
+  if (line.startsWith("$ ")) cls = "cmd";
+  else if (line.startsWith("#")) cls = "note";
+  else if (/^  \(exit status|^error:|failed/i.test(line)) cls = "bad";
+  log.append(el("span", cls ? { class: cls } : {}, line + "\n"));
+  if (atEnd) log.scrollTop = log.scrollHeight;
+}
+
+function logBlock(text) {
+  if (text) text.split("\n").forEach(appendLog);
+}
+
 // ---- setup progress
 const stepEls = {};
 function stepItem(id) {
@@ -199,10 +181,7 @@ function stepItem(id) {
 
 function onMessage(m) {
   if (m.kind === "log") {
-    const log = $("#log");
-    const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
-    log.append(m.line + "\n");
-    if (atEnd) log.scrollTop = log.scrollHeight;
+    appendLog(m.line);
     return;
   }
   if (m.kind === "event") {
@@ -232,7 +211,7 @@ function onMessage(m) {
 
 function showResult(text, kind) {
   const r = $("#result");
-  r.textContent = (kind === "ok" ? t("finishedOk") + " " : "") + text;
+  r.textContent = text;
   r.className = "banner " + kind;
   r.hidden = false;
 }
@@ -251,7 +230,6 @@ function follow() {
 function resetProgress() {
   $("#steps").replaceChildren();
   for (const k of Object.keys(stepEls)) delete stepEls[k];
-  $("#log").textContent = "";
   $("#result").hidden = true;
   $("#wait").hidden = true;
   $("#progress").hidden = false;
@@ -263,6 +241,8 @@ async function go() {
   if (inPlace && !confirm(t("confirmInPlace"))) return;
   showMsg("");
   resetProgress();
+  appendLog("# setup " + selected + ": " + $("#variant").value + " " + ($("#ver").value || "latest") +
+    ($("#allow-shell").checked ? ", root for adb shell during setup" : "") + (inPlace ? ", SDK ramdisk patched in place" : ""));
   busy = true;
   updateGo();
   try {
@@ -277,11 +257,6 @@ async function go() {
 }
 
 async function init() {
-  document.documentElement.lang = lang;
-  if (lang !== "en") document.querySelectorAll("[data-i18n]").forEach(e => {
-    const s = T[lang][e.dataset.i18n];
-    if (s) e.textContent = s;
-  });
   const info = await api("info");
   $("#version").textContent = info.version;
   $("#data-dir").textContent = info.data;
@@ -295,7 +270,11 @@ async function init() {
   $("#cancel").addEventListener("click", () => api("cancel", {}));
   $("#quit").addEventListener("click", async () => {
     await api("quit", {}).catch(() => {});
-    document.body.replaceChildren(el("main", {}, el("p", {}, lang === "en" ? "avd-ksu has quit. You can close this tab." : "avd-ksu 已結束，可以關閉這個分頁。")));
+    document.body.replaceChildren(el("main", {}, el("p", {}, "avd-ksu has quit. You can close this tab.")));
+  });
+  $("#log-copy").addEventListener("click", ev => copy($("#log").textContent, ev.target));
+  $("#log-clear").addEventListener("click", () => {
+    $("#log").replaceChildren(el("span", { id: "log-empty", class: "muted" }, "Nothing has run yet."));
   });
   // A setup started earlier (page reloaded): show it.
   resetProgress();

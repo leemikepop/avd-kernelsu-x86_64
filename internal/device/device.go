@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -22,7 +23,8 @@ import (
 // ADB runs adb against one device.
 type ADB struct {
 	Exe    string
-	Serial string // "" = the only device
+	Serial string    // "" = the only device
+	Log    io.Writer // when set, every command and its output is written here (nil = silent)
 }
 
 // NewADB uses the SDK's platform-tools/adb, or adb from PATH.
@@ -44,24 +46,72 @@ func (a *ADB) cmd(args ...string) *exec.Cmd {
 }
 
 // Try runs adb and returns its stdout (CR removed) and an error on a non-zero exit.
-func (a *ADB) Try(args ...string) (string, error) {
+func (a *ADB) Try(args ...string) (string, error) { return a.run(a.Log, args...) }
+
+// run is Try with the log chosen by the caller (nil for polling, which would flood the log).
+func (a *ADB) run(log io.Writer, args ...string) (string, error) {
 	var out, errb bytes.Buffer
 	c := a.cmd(args...)
 	c.Stdout, c.Stderr = &out, &errb
+	if log != nil {
+		fmt.Fprintf(log, "$ %s\n", CommandLine(c.Args))
+	}
 	err := c.Run()
 	s := strings.ReplaceAll(out.String(), "\r", "")
+	if log != nil {
+		logOutput(log, s+strings.ReplaceAll(errb.String(), "\r", ""))
+	}
 	if err != nil {
 		msg := strings.TrimSpace(errb.String())
 		if msg == "" {
 			msg = strings.TrimSpace(s)
+		}
+		if log != nil {
+			fmt.Fprintf(log, "  (%v)\n", err)
 		}
 		return s, fmt.Errorf("adb %s failed: %s", strings.Join(args, " "), msg)
 	}
 	return s, nil
 }
 
+// maxLogLines caps how much of one command's output goes to the log.
+const maxLogLines = 20
+
+// logOutput writes a command's output indented, at most maxLogLines lines.
+func logOutput(w io.Writer, out string) {
+	out = strings.TrimRight(out, "\n ")
+	if out == "" {
+		return
+	}
+	lines := strings.Split(out, "\n")
+	for i, l := range lines {
+		if i == maxLogLines {
+			fmt.Fprintf(w, "  ... (%d more lines)\n", len(lines)-i)
+			break
+		}
+		fmt.Fprintf(w, "  %s\n", l)
+	}
+}
+
+// CommandLine formats argv as one command line that can be pasted into a terminal: arguments
+// with spaces or quotes go in double quotes (backslashes stay as they are, for Windows paths).
+func CommandLine(argv []string) string {
+	q := make([]string, len(argv))
+	for i, a := range argv {
+		if a == "" || strings.ContainsAny(a, " \t\"'") {
+			q[i] = `"` + strings.ReplaceAll(a, `"`, `\"`) + `"`
+		} else {
+			q[i] = a
+		}
+	}
+	return strings.Join(q, " ")
+}
+
 // Shell runs a command in adb shell.
 func (a *ADB) Shell(command string) (string, error) { return a.Try("shell", command) }
+
+// poll runs a shell command without logging it.
+func (a *ADB) poll(command string) (string, error) { return a.run(nil, "shell", command) }
 
 // Root runs a shell script as root through `su` (needs root for adb shell).
 func (a *ADB) Root(script string) (string, error) {
@@ -75,6 +125,12 @@ func (a *ADB) Root(script string) (string, error) {
 		return "", err
 	}
 	f.Close()
+	if a.Log != nil {
+		fmt.Fprintln(a.Log, "# script to run as root:")
+		for _, l := range strings.Split(strings.TrimRight(script, "\n"), "\n") {
+			fmt.Fprintf(a.Log, "#   %s\n", l)
+		}
+	}
 	if _, err := a.Try("push", f.Name(), "/data/local/tmp/avd-ksu-root.sh"); err != nil {
 		return "", err
 	}
@@ -127,8 +183,12 @@ func sleep(ctx context.Context, exited <-chan struct{}, d time.Duration) error {
 // WaitBoot waits for sys.boot_completed and the package manager. exited may be nil.
 func (a *ADB) WaitBoot(ctx context.Context, timeout time.Duration, exited <-chan struct{}) error {
 	deadline := time.Now().Add(timeout)
+	if a.Log != nil {
+		fmt.Fprintf(a.Log, "# waiting for the boot: %s every 3 s until it prints 1, then `pm path android`\n",
+			CommandLine(a.cmd("shell", "getprop sys.boot_completed").Args))
+	}
 	for {
-		out, _ := a.Shell("getprop sys.boot_completed")
+		out, _ := a.poll("getprop sys.boot_completed")
 		if strings.TrimSpace(out) == "1" {
 			break
 		}
@@ -140,7 +200,10 @@ func (a *ADB) WaitBoot(ctx context.Context, timeout time.Duration, exited <-chan
 		}
 	}
 	for time.Now().Before(deadline) {
-		if _, err := a.Shell("pm path android"); err == nil {
+		if _, err := a.poll("pm path android"); err == nil {
+			if a.Log != nil {
+				fmt.Fprintln(a.Log, "# booted")
+			}
 			return nil
 		}
 		if err := sleep(ctx, exited, 3*time.Second); err != nil {
@@ -152,7 +215,7 @@ func (a *ADB) WaitBoot(ctx context.Context, timeout time.Duration, exited <-chan
 
 // Foreground reports whether pkg owns the focused window.
 func (a *ADB) Foreground(pkg string) bool {
-	out, _ := a.Shell("dumpsys window")
+	out, _ := a.poll("dumpsys window")
 	return regexp.MustCompile(`mCurrentFocus=.*` + regexp.QuoteMeta(pkg)).MatchString(out)
 }
 
@@ -176,10 +239,11 @@ func (a *ADB) PushRetry(src, dest string, tries int) error {
 
 // Emulator is a running emulator started by this tool.
 type Emulator struct {
-	AVD  string
-	Port int
-	Cmd  *exec.Cmd
-	ADB  *ADB
+	AVD     string
+	Port    int
+	Cmd     *exec.Cmd
+	CmdLine string // the emulator command, for the log
+	ADB     *ADB
 
 	exited chan struct{}
 }
@@ -238,7 +302,7 @@ func StartEmulator(avd, ramdisk, logPath string) (*Emulator, error) {
 	if err := c.Start(); err != nil {
 		return nil, err
 	}
-	e := &Emulator{AVD: avd, Port: port, Cmd: c, ADB: NewADB(fmt.Sprintf("emulator-%d", port)),
+	e := &Emulator{AVD: avd, Port: port, Cmd: c, CmdLine: CommandLine(c.Args), ADB: NewADB(fmt.Sprintf("emulator-%d", port)),
 		exited: make(chan struct{})}
 	go func() { c.Wait(); close(e.exited) }()
 	return e, nil
@@ -284,5 +348,5 @@ func LaunchCommand(avd, ramdisk string) string {
 	if err != nil {
 		exe = "emulator"
 	}
-	return fmt.Sprintf("%q -avd %s -ramdisk %q -no-snapshot-load", exe, avd, ramdisk)
+	return CommandLine([]string{exe, "-avd", avd, "-ramdisk", ramdisk, "-no-snapshot-load"})
 }

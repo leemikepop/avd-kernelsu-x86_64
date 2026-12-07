@@ -253,6 +253,12 @@ func writeErr(w http.ResponseWriter, status int, err error) {
 	json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 }
 
+func writeJSONStatus(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(v)
+}
+
 func readJSON(r *http.Request, v any) error {
 	return json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(v)
 }
@@ -428,7 +434,8 @@ func (s *Server) apiStart(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	writeJSON(w, map[string]any{"ok": true, "port": e.Port})
+	writeJSON(w, map[string]any{"ok": true, "port": e.Port,
+		"log": fmt.Sprintf("$ %s\n  started %s on port %d (its output: %s)", e.CmdLine, q.AVD, e.Port, flow.EmulatorLog(q.AVD))})
 }
 
 // apiRestore undoes a setup: puts back the stock SDK ramdisk (in-place setups) and forgets
@@ -450,24 +457,28 @@ func (s *Server) apiRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	msg := []string{}
+	logl := []string{"# restore " + q.AVD}
 	if patch.InPlace(img) {
 		if err := patch.Restore(img); err != nil {
 			writeErr(w, http.StatusInternalServerError, err)
 			return
 		}
 		msg = append(msg, "restored the stock ramdisk of "+img)
+		logl = append(logl, "# copied "+filepath.Join(img, "ramdisk.img"+patch.StockSuffix)+" back to ramdisk.img")
 	}
 	if st, ok := flow.LoadState()[q.AVD]; ok {
 		if st.Ramdisk != "" && strings.HasPrefix(st.Ramdisk, flow.DataDir()) {
 			removeQuiet(st.Ramdisk)
 			msg = append(msg, "removed "+st.Ramdisk)
+			logl = append(logl, "# deleted "+st.Ramdisk)
 		}
 		flow.SaveSetup(q.AVD, nil)
 	}
 	if len(msg) == 0 {
 		msg = append(msg, "nothing to restore")
+		logl = append(logl, "# nothing to restore")
 	}
-	writeJSON(w, map[string]string{"message": strings.Join(msg, "; ")})
+	writeJSON(w, map[string]string{"message": strings.Join(msg, "; "), "log": strings.Join(logl, "\n")})
 }
 
 func (s *Server) apiSusfsRemove(w http.ResponseWriter, r *http.Request) {
@@ -487,13 +498,15 @@ func (s *Server) apiSusfsRemove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var b strings.Builder
-	if err := ksu.RemoveSusfs(device.NewADB(serial), &b); err != nil {
+	adb := device.NewADB(serial)
+	adb.Log = &b
+	if err := ksu.RemoveSusfs(adb, &b); err != nil {
 		if errors.Is(err, ksu.ErrNoShellRoot) {
 			err = errors.New("adb shell has no root on this boot: remove the SUSFS module in the manager " +
 				"(Module > SUSFS guard LKM > Uninstall), then restart")
 		}
-		writeErr(w, http.StatusBadRequest, err)
+		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": err.Error(), "log": b.String()})
 		return
 	}
-	writeJSON(w, map[string]string{"message": strings.TrimSpace(b.String())})
+	writeJSON(w, map[string]string{"message": "SUSFS module removed", "log": strings.TrimSpace(b.String())})
 }

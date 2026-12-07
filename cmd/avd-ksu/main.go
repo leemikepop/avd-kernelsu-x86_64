@@ -285,7 +285,9 @@ func cmdKsud(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := ksu.InstallKsud(device.NewADB(*serial), as, stdout); err != nil {
+	adb := device.NewADB(*serial)
+	adb.Log = stdout
+	if err := ksu.InstallKsud(adb, as, stdout); err != nil {
 		return err
 	}
 	fmt.Fprintln(stdout, "installed /data/adb/ksud. Close the emulator and start it again (cold boot) so its boot "+
@@ -306,6 +308,7 @@ func cmdSusfs(args []string) error {
 		return err
 	}
 	adb := device.NewADB(*serial)
+	adb.Log = stdout
 	if *remove {
 		return ksu.RemoveSusfs(adb, stdout)
 	}

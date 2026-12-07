@@ -81,6 +81,7 @@ func cmdStart(args []string) error {
 	if err != nil {
 		return err
 	}
+	fmt.Fprintf(stdout, "$ %s\n", e.CmdLine)
 	fmt.Fprintf(stdout, "started %s on port %d (log: %s)\n", *avd, e.Port, flow.EmulatorLog(*avd))
 	return nil
 }
