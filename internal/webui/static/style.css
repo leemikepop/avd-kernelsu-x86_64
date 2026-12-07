@@ -14,7 +14,7 @@
 * { box-sizing: border-box; }
 body {
   margin: 0; background: var(--bg); color: var(--fg);
-  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 header, main, footer { max-width: 980px; margin: 0 auto; padding: 0 20px; }
 header { position: relative; padding-top: 24px; }
@@ -71,8 +71,13 @@ td .actions { display: flex; flex-wrap: wrap; gap: 6px; }
 @keyframes spin { to { transform: rotate(360deg); } }
 #cancel { margin-top: 12px; }
 pre {
-  max-height: 320px; overflow: auto; background: var(--bg); border: 1px solid var(--line);
+  max-height: 420px; overflow: auto; background: var(--bg); border: 1px solid var(--line);
   border-radius: 6px; padding: 10px; font-size: 12px; white-space: pre-wrap; word-break: break-all;
 }
 code { font-size: 13px; word-break: break-all; }
 footer { padding-bottom: 24px; font-size: 13px; }
+#log .cmd, p .cmd { color: var(--accent); font-weight: 600; }
+#log .note, p .note { color: var(--muted); }
+#log .bad { color: var(--bad); }
+#log { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+h2 .spacer { flex: 1; }

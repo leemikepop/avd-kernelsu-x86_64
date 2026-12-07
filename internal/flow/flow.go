@@ -247,7 +247,9 @@ func (r *runner) boot(ramdisk string) error {
 		return err
 	}
 	r.emu = e
-	fmt.Fprintf(r.ui, "emulator %s started on port %d (log: %s)\n", r.p.Opts.AVD, e.Port, logPath)
+	e.ADB.Log = r.ui // show every adb command and its output
+	fmt.Fprintf(r.ui, "$ %s\n", e.CmdLine)
+	fmt.Fprintf(r.ui, "  emulator %s started on port %d (its output: %s)\n", r.p.Opts.AVD, e.Port, logPath)
 	return e.ADB.WaitBoot(r.ctx, bootTimeout, e.Exited())
 }
 
@@ -341,8 +343,9 @@ func Run(ctx context.Context, p *Plan, ui UI) (err error) {
 			}
 			return nil
 		}
-		out, _ := adb.Shell("cat /proc/modules")
-		if !strings.Contains(out, "kernelsu") {
+		if out, _ := adb.Shell("grep -w kernelsu /proc/modules"); strings.Contains(out, "kernelsu") {
+			fmt.Fprintln(ui, "# the kernelsu module is loaded; the manager's home screen shows Working")
+		} else {
 			fmt.Fprintln(ui, "note: kernelsu is not listed in /proc/modules; check the manager's home screen")
 		}
 		return nil
