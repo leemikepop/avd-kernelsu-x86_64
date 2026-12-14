@@ -12,14 +12,14 @@ on:
         options: [kernelsu, kernelsu-next, kernelsu-next-susfs]
         default: kernelsu
       ref:
-        # No default: KernelSU and KernelSU-Next use different tags (v3.3.1 vs v3.4.2).
+        # No default: KernelSU and KernelSU-Next use different tags (v3.3.2 vs v3.4.2).
         # kernelsu-next-susfs builds this repository owner's KernelSU-Next fork (e.g. susfs-x64-avd).
-        description: Upstream tag, branch or commit (e.g. v3.3.1 for kernelsu, v3.4.2 for kernelsu-next, susfs-x64-avd for kernelsu-next-susfs)
+        description: Upstream tag, branch or commit (e.g. v3.3.2 for kernelsu, v3.4.2 for kernelsu-next, susfs-x64-avd for kernelsu-next-susfs)
         required: true
       target:
         description: Target id from avd-targets.json, or "all"
         default: all
-  # PRs build every target with the default inputs (kernelsu @ v3.3.1).
+  # PRs build every target with the default inputs (kernelsu @ v3.3.2).
   pull_request:
     paths:
       - .github/avd-targets.json
@@ -75,7 +75,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: ${{ needs.setup.outputs.upstream }}
-          ref: ${{ inputs.ref || 'v3.3.1' }}
+          ref: ${{ inputs.ref || 'v3.3.2' }}
           path: upstream
           fetch-depth: 0          # version number = 30000 + commit count
       # The version name is the last tag (git describe); the fork has no tags, so without them the
@@ -114,7 +114,7 @@ jobs:
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
-          REF: ${{ inputs.ref || 'v3.3.1' }}
+          REF: ${{ inputs.ref || 'v3.3.2' }}
         run: |
           mkdir -p dist && cd dist
           gh release download "$REF" -R tiann/KernelSU \
@@ -138,7 +138,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: ${{ needs.setup.outputs.upstream }}
-          ref: ${{ inputs.ref || 'v3.3.1' }}
+          ref: ${{ inputs.ref || 'v3.3.2' }}
           fetch-depth: 0
       - uses: nttld/setup-ndk@v1
         id: ndk
@@ -200,7 +200,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: ${{ needs.setup.outputs.upstream }}
-          ref: ${{ inputs.ref || 'v3.3.1' }}
+          ref: ${{ inputs.ref || 'v3.3.2' }}
           fetch-depth: 0          # ksud version = 30000 + commit count
       - if: inputs.variant == 'kernelsu-next-susfs'
         name: Fetch the upstream KernelSU-Next tags (version name, see the lkm job)

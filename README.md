@@ -423,23 +423,27 @@ Applied in the order listed in `.github/avd-targets.json`. A patch that upstream
 applies in reverse and is skipped.
 
 - `x86_64-seccomp-skip.patch` (A13, A14; merged upstream as
-  [tiann/KernelSU#3966](https://github.com/tiann/KernelSU/pull/3966), not in a release yet): the
-  `do_syscall_64` replacement re-read the syscall number even when seccomp had denied the syscall, so
-  the syscall ran anyway. This affects upstream v3.3.0 and v3.3.1 on kernels < 5.16.
-- `x86_64-do_syscall_64-fallback.patch` / `x86_64-do_syscall_64-fallback-ksun.patch` (A14 only;
-  merged upstream as [tiann/KernelSU#3963](https://github.com/tiann/KernelSU/pull/3963), not in a
-  release yet): the 6.1.23 AVD kernel has neither `x64_sys_call` nor commit fb13b11d, but upstream
-  only falls back to replacing `do_syscall_64` on kernels < 5.16, so the module loads but its syscall
-  hooks never fire. The two files are the upstream commits themselves (tiann `02ffbd44`,
-  KernelSU-Next `2d391b91`, which differ in one `CONFIG_X86_X32_ABI` condition), so each is skipped
-  automatically once a release contains it.
-- `x86_64-kcfi-icall-trampoline.patch` (A15, A16, A17; not upstream yet): on 6.2+ x86_64 kernels
-  `module_finalize()` rewrites the four bytes after a `41 ba` / `eb 0c` found 14 bytes in front of
-  any indirect call, taking it for the kCFI caller sequence. In front of a `__nocfi` call those bytes
-  are arbitrary, and in six places they come from a relocation, so they depend on where the module was
-  loaded: in `ksu_hook_execve_common()` an unlucky load (estimated at most 1 in 32768) would corrupt the
-  code before the call to the original `execve`. The patch routes every unchecked call through one
-  `noinline __nocfi` trampoline, `ksu_icall8()`, whose call has fixed bytes in front of it.
+  [tiann/KernelSU#3966](https://github.com/tiann/KernelSU/pull/3966), released in KernelSU v3.3.2,
+  skipped there; KernelSU-Next has no release with it yet): the `do_syscall_64` replacement re-read
+  the syscall number even when seccomp had denied the syscall, so the syscall ran anyway. This affects
+  upstream v3.3.0 and v3.3.1 on kernels < 5.16.
+- `x86_64-do_syscall_64-fallback.patch` / `x86_64-do_syscall_64-fallback-ksun.patch` (A14 only; merged
+  upstream as [tiann/KernelSU#3963](https://github.com/tiann/KernelSU/pull/3963), released in KernelSU
+  v3.3.2, skipped there; KernelSU-Next has no release with it yet): the 6.1.23 AVD kernel has neither
+  `x64_sys_call` nor commit fb13b11d, but upstream only falls back to replacing `do_syscall_64` on
+  kernels < 5.16, so the module loads but its syscall hooks never fire. The two files are the upstream
+  commits themselves (tiann `02ffbd44`, KernelSU-Next `2d391b91`, which differ in one
+  `CONFIG_X86_X32_ABI` condition), so each is skipped automatically once a release contains it.
+- `x86_64-kcfi-icall-trampoline.patch` / `x86_64-kcfi-icall-trampoline-ksun.patch` (A15, A16, A17;
+  proposed upstream as [tiann/KernelSU#4061](https://github.com/tiann/KernelSU/pull/4061)): on 6.2+
+  x86_64 kernels `module_finalize()` rewrites the four bytes after a `41 ba` / `eb 0c` found 14 bytes
+  in front of any indirect call, taking it for the kCFI caller sequence. In front of a `__nocfi` call
+  those bytes are arbitrary, and in six places they come from a relocation, so they depend on where
+  the module was loaded: in `ksu_hook_execve_common()` an unlucky load (estimated at most 1 in 32768)
+  would corrupt the code before the call to the original `execve`. The patch routes every unchecked
+  call through one `noinline __nocfi` trampoline, `ksu_icall8()`, whose call has fixed bytes in front
+  of it. The two files carry the same change for KernelSU v3.3.2 and KernelSU-Next v3.4.2, whose
+  surrounding code differs.
 
 ## Adding an AVD kernel
 

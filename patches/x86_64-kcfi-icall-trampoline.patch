@@ -1,5 +1,5 @@
 diff --git a/kernel/Kbuild b/kernel/Kbuild
-index 6c92a013..51ac0af4 100644
+index 67075a04..e49ed9bc 100644
 --- a/kernel/Kbuild
 +++ b/kernel/Kbuild
 @@ -26,6 +26,7 @@ kernelsu-objs += infra/event_queue.o
@@ -11,7 +11,7 @@ index 6c92a013..51ac0af4 100644
  ifneq ($(CONFIG_KSU_DISABLE_MANAGER),y)
  kernelsu-objs += manager/apk_sign.o
 diff --git a/kernel/feature/selinux_hide.c b/kernel/feature/selinux_hide.c
-index 459f99f9..fa53c8c8 100644
+index 9d4dd6ff..b5a75929 100644
 --- a/kernel/feature/selinux_hide.c
 +++ b/kernel/feature/selinux_hide.c
 @@ -1,4 +1,5 @@
@@ -20,7 +20,21 @@ index 459f99f9..fa53c8c8 100644
  #include "infra/symbol_resolver.h"
  #include "linux/jump_label.h"
  #include "linux/rcupdate.h"
-@@ -306,7 +307,7 @@ abort_change:
+@@ -97,10 +98,11 @@ static write_op_fn orig_context_write, orig_access_write;
+ 
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 6, 0)
+ #define ksu_security_bounded_transition_compat(...) security_bounded_transition(__VA_ARGS__)
+-#define ksu_security_validate_transition_compat(...) security_validate_transition_fn(__VA_ARGS__)
++#define ksu_security_validate_transition_compat(...) KSU_ICALL(security_validate_transition_fn, __VA_ARGS__)
+ #else
+ #define ksu_security_bounded_transition_compat(...) security_bounded_transition(&selinux_state, __VA_ARGS__)
+-#define ksu_security_validate_transition_compat(...) security_validate_transition_fn(&selinux_state, __VA_ARGS__)
++#define ksu_security_validate_transition_compat(...)                                                                   \
++    KSU_ICALL(security_validate_transition_fn, &selinux_state, __VA_ARGS__)
+ #endif
+ 
+ #if LINUX_VERSION_CODE < KERNEL_VERSION(6, 18, 0)
+@@ -329,7 +331,7 @@ abort_change:
      return error;
  
  call_orig:
@@ -28,8 +42,51 @@ index 459f99f9..fa53c8c8 100644
 +    return KSU_ICALL((setprocattr_fn)selinux_setprocattr_hook.original, name, value, size);
  }
  
- static DEFINE_STATIC_KEY_FALSE(fake_status_initialize_key);
-@@ -928,7 +929,7 @@ static void __nocfi type_attribute_bounds_av(struct policydb *policydb, struct c
+ static int (*inode_doinit_with_dentry_fn)(struct inode *inode, struct dentry *dentry);
+@@ -357,7 +359,7 @@ static int __nocfi my_inode_setxattr(struct dentry *dentry, const char *name, co
+         goto call_orig;
+ 
+     // Keep native force parsing for callers with CAP_MAC_ADMIN
+-    if (!cap_capable_fn || !cap_capable_fn(current_cred(), &init_user_ns, CAP_MAC_ADMIN, CAP_OPT_NOAUDIT))
++    if (!cap_capable_fn || !KSU_ICALL(cap_capable_fn, current_cred(), &init_user_ns, CAP_MAC_ADMIN, CAP_OPT_NOAUDIT))
+         goto call_orig;
+ 
+     sbsec = ksu_selinux_superblock(inode->i_sb);
+@@ -378,7 +380,7 @@ static int __nocfi my_inode_setxattr(struct dentry *dentry, const char *name, co
+         return PTR_ERR(isec);
+     // Match backing_inode_security: keep old label if reload fails
+     if (READ_ONCE(isec->initialized) != LABEL_INITIALIZED)
+-        inode_doinit_with_dentry_fn(inode, dentry);
++        KSU_ICALL(inode_doinit_with_dentry_fn, inode, dentry);
+ 
+     ad.type = LSM_AUDIT_DATA_DENTRY;
+     ad.u.dentry = dentry;
+@@ -407,7 +409,7 @@ static int __nocfi my_inode_setxattr(struct dentry *dentry, const char *name, co
+         ab = audit_log_start(audit_context(), GFP_ATOMIC, AUDIT_SELINUX_ERR);
+         if (ab) {
+             audit_log_format(ab, "op=setxattr invalid_context=");
+-            audit_log_n_untrustedstring_fn(ab, value, audit_size);
++            KSU_ICALL(audit_log_n_untrustedstring_fn, ab, value, audit_size);
+             audit_log_end(ab);
+         }
+     }
+@@ -426,11 +428,12 @@ static int __nocfi my_inode_setxattr(struct dentry *dentry, const char *name, co
+ 
+ call_orig:
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
+-    return ((inode_setxattr_fn)selinux_inode_setxattr_hook.original)(idmap, dentry, name, value, size, flags);
++    return KSU_ICALL((inode_setxattr_fn)selinux_inode_setxattr_hook.original, idmap, dentry, name, value, size, flags);
+ #elif LINUX_VERSION_CODE >= KERNEL_VERSION(5, 12, 0)
+-    return ((inode_setxattr_fn)selinux_inode_setxattr_hook.original)(mnt_userns, dentry, name, value, size, flags);
++    return KSU_ICALL((inode_setxattr_fn)selinux_inode_setxattr_hook.original, mnt_userns, dentry, name, value, size,
++                     flags);
+ #else
+-    return ((inode_setxattr_fn)selinux_inode_setxattr_hook.original)(dentry, name, value, size, flags);
++    return KSU_ICALL((inode_setxattr_fn)selinux_inode_setxattr_hook.original, dentry, name, value, size, flags);
+ #endif
+ }
+ 
+@@ -1260,7 +1263,7 @@ static void __nocfi type_attribute_bounds_av(struct policydb *policydb, struct c
  
      /* audit masked permissions */
      if (security_dump_masked_av_fn)
@@ -38,7 +95,7 @@ index 459f99f9..fa53c8c8 100644
  }
  
  /*
-@@ -1245,7 +1246,7 @@ static void __nocfi security_compute_av_user_with_policy(struct selinux_policy *
+@@ -1577,7 +1580,7 @@ static void __nocfi security_compute_av_user_with_policy(struct selinux_policy *
      }
  
      if (context_struct_compute_av_fn) {
@@ -48,13 +105,13 @@ index 459f99f9..fa53c8c8 100644
          context_struct_compute_av(policydb, scontext, tcontext, tclass, avd, NULL);
      }
 diff --git a/kernel/hook/syscall_event_bridge.c b/kernel/hook/syscall_event_bridge.c
-index 9d2977f1..8c5f4baf 100644
+index 50dd0bda..f1c217f9 100644
 --- a/kernel/hook/syscall_event_bridge.c
 +++ b/kernel/hook/syscall_event_bridge.c
-@@ -18,6 +18,7 @@
- #include "hook/syscall_hook.h"
+@@ -20,6 +20,7 @@
  #include "hook/syscall_event_bridge.h"
  #include "feature/adb_root.h"
+ #include "preinit/preinit.h"
 +#include "infra/icall.h"
  
  static int ksu_handle_init_mark_tracker(const char __user **filename_user)
@@ -77,7 +134,7 @@ index 9d2977f1..8c5f4baf 100644
  
      return ksu_handle_faccessat_sucompat(orig_nr, (struct pt_regs *)regs);
  }
-@@ -106,7 +107,7 @@ static long __nocfi ksu_hook_execve_common(int orig_nr, const struct pt_regs *re
+@@ -115,7 +116,7 @@ static long __nocfi ksu_hook_execve_common(int orig_nr, const struct pt_regs *re
          return ret;
      }
  
@@ -86,7 +143,7 @@ index 9d2977f1..8c5f4baf 100644
      ksu_sulog_emit_pending(pending_root_execve, ret, GFP_KERNEL);
      return ret;
  }
-@@ -124,7 +125,7 @@ long __nocfi ksu_hook_execveat(int orig_nr, const struct pt_regs *regs)
+@@ -133,7 +134,7 @@ long __nocfi ksu_hook_execveat(int orig_nr, const struct pt_regs *regs)
  long __nocfi ksu_hook_setresuid(int orig_nr, const struct pt_regs *regs)
  {
      uid_t old_uid = current_uid().val;
@@ -96,7 +153,7 @@ index 9d2977f1..8c5f4baf 100644
      if (ret < 0)
          return ret;
 diff --git a/kernel/hook/x86_64/syscall_hook.c b/kernel/hook/x86_64/syscall_hook.c
-index 1601efe6..ac7216ab 100644
+index b875f069..9495a175 100644
 --- a/kernel/hook/x86_64/syscall_hook.c
 +++ b/kernel/hook/x86_64/syscall_hook.c
 @@ -6,6 +6,7 @@
@@ -116,6 +173,33 @@ index 1601efe6..ac7216ab 100644
      }
  
      return -ENOSYS;
+@@ -240,7 +241,7 @@ static __always_inline bool my_do_syscall_x64(struct pt_regs *regs, int nr)
+ 
+     if (likely(unr < NR_syscalls)) {
+         unr = array_index_nospec(unr, NR_syscalls);
+-        regs->ax = ksu_syscall_table[unr](regs);
++        regs->ax = KSU_ICALL(ksu_syscall_table[unr], regs);
+         return true;
+     }
+     return false;
+@@ -248,7 +249,7 @@ static __always_inline bool my_do_syscall_x64(struct pt_regs *regs, int nr)
+ 
+ static void __nocfi my_do_syscall_64(struct pt_regs *regs, int nr)
+ {
+-    nr = syscall_enter_from_user_mode_fn(regs, nr);
++    nr = KSU_ICALL(syscall_enter_from_user_mode_fn, regs, nr);
+     // Pick up the tracepoint's nr rewrite unless the syscall is skipped (-1, e.g. seccomp)
+     if (nr != -1)
+         nr = syscall_get_nr(current, regs);
+@@ -260,7 +261,7 @@ static void __nocfi my_do_syscall_64(struct pt_regs *regs, int nr)
+         regs->ax = -ENOSYS;
+     }
+ 
+-    syscall_exit_to_user_mode_fn(regs);
++    KSU_ICALL(syscall_exit_to_user_mode_fn, regs);
+ }
+ #endif
+ #endif
 diff --git a/kernel/infra/icall.c b/kernel/infra/icall.c
 new file mode 100644
 index 00000000..3769c3e8
@@ -141,10 +225,10 @@ index 00000000..3769c3e8
 +#endif
 diff --git a/kernel/infra/icall.h b/kernel/infra/icall.h
 new file mode 100644
-index 00000000..b1f05cee
+index 00000000..9e1f8a9b
 --- /dev/null
 +++ b/kernel/infra/icall.h
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,64 @@
 +#ifndef __KSU_ICALL_H
 +#define __KSU_ICALL_H
 +
@@ -179,28 +263,30 @@ index 00000000..b1f05cee
 +#define __KSU_IC_5(f, a, b, c, d, e) __KSU_IC_6(f, a, b, c, d, e, 0)
 +#define __KSU_IC_6(f, a, b, c, d, e, g) __KSU_IC_7(f, a, b, c, d, e, g, 0)
 +#define __KSU_IC_7(f, a, b, c, d, e, g, h) __KSU_IC_8(f, a, b, c, d, e, g, h, 0)
-+#define __KSU_IC_8(f, a, b, c, d, e, g, h, i)                                                                     \
-+    ksu_icall8(f, __KSU_IC_UL(a), __KSU_IC_UL(b), __KSU_IC_UL(c), __KSU_IC_UL(d), __KSU_IC_UL(e), __KSU_IC_UL(g), \
++#define __KSU_IC_8(f, a, b, c, d, e, g, h, i)                                                                          \
++    ksu_icall8(f, __KSU_IC_UL(a), __KSU_IC_UL(b), __KSU_IC_UL(c), __KSU_IC_UL(d), __KSU_IC_UL(e), __KSU_IC_UL(g),      \
 +               __KSU_IC_UL(h), __KSU_IC_UL(i))
 +/* Counts the arguments after macro expansion (an argument may expand to "x, y"), so the
 + * function is part of __VA_ARGS__ here: never empty, no `##` to suppress the expansion.
 + * More than eight arguments selects an argument as the "macro" and fails to compile. */
 +#define __KSU_IC_PICK(_f, _1, _2, _3, _4, _5, _6, _7, _8, N, ...) N
-+#define __KSU_IC_N(...)                                                                                       \
-+    __KSU_IC_PICK(__VA_ARGS__, __KSU_IC_8, __KSU_IC_7, __KSU_IC_6, __KSU_IC_5, __KSU_IC_4, __KSU_IC_3, __KSU_IC_2, \
-+                  __KSU_IC_1, __KSU_IC_0)(__VA_ARGS__)
++#define __KSU_IC_N(...)                                                                                                \
++    __KSU_IC_PICK(__VA_ARGS__, __KSU_IC_8, __KSU_IC_7, __KSU_IC_6, __KSU_IC_5, __KSU_IC_4, __KSU_IC_3, __KSU_IC_2,     \
++                  __KSU_IC_1, __KSU_IC_0)                                                                              \
++    (__VA_ARGS__)
 +
-+#define __KSU_IC_RET(T, v)                                               \
-+    __builtin_choose_expr(__builtin_types_compatible_p(T, void), (void)(v), \
-+                          __builtin_choose_expr(__builtin_types_compatible_p(T, _Bool), (_Bool)(unsigned char)(v), (T)(v)))
++#define __KSU_IC_RET(T, v)                                                                                             \
++    __builtin_choose_expr(__builtin_types_compatible_p(T, void), (void)(v),                                            \
++                          __builtin_choose_expr(__builtin_types_compatible_p(T, _Bool), (_Bool)(unsigned char)(v),     \
++                                                (T)(v)))
 +
 +/* The dead direct call type-checks the arguments against fn's prototype; it is never emitted. */
-+#define KSU_ICALL(fn, ...)                                                                                       \
-+    ({                                                                                                           \
-+        __auto_type __ksu_ic_fn = (fn);                                                                          \
-+        if (0)                                                                                                   \
-+            (void)__ksu_ic_fn(__VA_ARGS__);                                                                      \
-+        __KSU_IC_RET(typeof(__ksu_ic_fn(__VA_ARGS__)), __KSU_IC_N((const void *)__ksu_ic_fn, ##__VA_ARGS__)); \
++#define KSU_ICALL(fn, ...)                                                                                             \
++    ({                                                                                                                 \
++        __auto_type __ksu_ic_fn = (fn);                                                                                \
++        if (0)                                                                                                         \
++            (void)__ksu_ic_fn(__VA_ARGS__);                                                                            \
++        __KSU_IC_RET(typeof(__ksu_ic_fn(__VA_ARGS__)), __KSU_IC_N((const void *)__ksu_ic_fn, ##__VA_ARGS__));          \
 +    })
 +#else
 +#define KSU_ICALL(fn, ...) ((fn)(__VA_ARGS__))
@@ -208,10 +294,10 @@ index 00000000..b1f05cee
 +
 +#endif
 diff --git a/kernel/infra/symbol_resolver.c b/kernel/infra/symbol_resolver.c
-index f9576695..60b8b770 100644
+index cba5c7c3..70b0aacf 100644
 --- a/kernel/infra/symbol_resolver.c
 +++ b/kernel/infra/symbol_resolver.c
-@@ -3,6 +3,7 @@
+@@ -8,6 +8,7 @@
  #include <linux/string.h>
  #include <linux/version.h>
  
@@ -219,7 +305,7 @@ index f9576695..60b8b770 100644
  #include "infra/symbol_resolver.h"
  
  // https://github.com/torvalds/linux/commit/89245600941e4e0f87d77f60ee269b5e61ef4e49
-@@ -59,7 +60,7 @@ unsigned long __nocfi find_kernel_symbol_exact(const char *symbol_name)
+@@ -64,7 +65,7 @@ unsigned long __nocfi find_kernel_symbol_exact(const char *symbol_name)
      unsigned long addr = 0;
  #if HAVE_ON_EACH_MATCH_SYMBOL
      if (likely(kallsyms_on_each_match_symbol_fn)) {
@@ -228,7 +314,7 @@ index f9576695..60b8b770 100644
          return addr;
      }
  #endif
-@@ -129,7 +130,7 @@ static __nocfi void *resolve_symbol_variant(const char *symbol_name, size_t symb
+@@ -134,7 +135,7 @@ static __nocfi void *resolve_symbol_variant(const char *symbol_name, size_t symb
  
  #if !ALWAYS_HAVE_ON_EACH_SYMBOL
      if (kallsyms_on_each_symbol_fn) {
@@ -237,3 +323,21 @@ index f9576695..60b8b770 100644
      }
      // TODO: iterate kallsyms by sprint_symbol
  #else
+@@ -279,7 +280,7 @@ static __nocfi int ksu_batch_lookup_indexed(struct ksu_batch_ctx *ctx)
+ 
+         if (e->addr)
+             continue;
+-        kallsyms_on_each_match_symbol_fn(ksu_first_match_cb, e->name, &e->addr);
++        KSU_ICALL(kallsyms_on_each_match_symbol_fn, ksu_first_match_cb, e->name, &e->addr);
+         if (!e->addr)
+             continue;
+         ctx->remaining--;
+@@ -341,7 +342,7 @@ int __nocfi ksu_lookup_kernel_symbols(const char *const *names, unsigned long *a
+     if (ret >= 0 && ctx->remaining) {
+ #if !ALWAYS_HAVE_ON_EACH_SYMBOL
+         if (kallsyms_on_each_symbol_fn) {
+-            ret = kallsyms_on_each_symbol_fn(ksu_batch_cb, ctx);
++            ret = KSU_ICALL(kallsyms_on_each_symbol_fn, ksu_batch_cb, ctx);
+         } else {
+             // No kallsyms walker: fall back to exact per-name lookups.
+             for (i = 0; i < n; i++) {
