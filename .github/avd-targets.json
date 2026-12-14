@@ -78,7 +78,7 @@
           "x86_64-kcfi-icall-trampoline.patch"
         ],
         "kernelsu-next": [
-          "x86_64-kcfi-icall-trampoline.patch"
+          "x86_64-kcfi-icall-trampoline-ksun.patch"
         ],
         "kernelsu-next-susfs": []
       }
@@ -96,7 +96,7 @@
           "x86_64-kcfi-icall-trampoline.patch"
         ],
         "kernelsu-next": [
-          "x86_64-kcfi-icall-trampoline.patch"
+          "x86_64-kcfi-icall-trampoline-ksun.patch"
         ],
         "kernelsu-next-susfs": []
       }
@@ -114,7 +114,7 @@
           "x86_64-kcfi-icall-trampoline.patch"
         ],
         "kernelsu-next": [
-          "x86_64-kcfi-icall-trampoline.patch"
+          "x86_64-kcfi-icall-trampoline-ksun.patch"
         ],
         "kernelsu-next-susfs": []
       }
@@ -132,7 +132,7 @@
           "x86_64-kcfi-icall-trampoline.patch"
         ],
         "kernelsu-next": [
-          "x86_64-kcfi-icall-trampoline.patch"
+          "x86_64-kcfi-icall-trampoline-ksun.patch"
         ],
         "kernelsu-next-susfs": []
       }
@@ -150,7 +150,7 @@
           "x86_64-kcfi-icall-trampoline.patch"
         ],
         "kernelsu-next": [
-          "x86_64-kcfi-icall-trampoline.patch"
+          "x86_64-kcfi-icall-trampoline-ksun.patch"
         ],
         "kernelsu-next-susfs": []
       }
@@ -168,7 +168,7 @@
           "x86_64-kcfi-icall-trampoline.patch"
         ],
         "kernelsu-next": [
-          "x86_64-kcfi-icall-trampoline.patch"
+          "x86_64-kcfi-icall-trampoline-ksun.patch"
         ],
         "kernelsu-next-susfs": []
       }
@@ -186,7 +186,7 @@
           "x86_64-kcfi-icall-trampoline.patch"
         ],
         "kernelsu-next": [
-          "x86_64-kcfi-icall-trampoline.patch"
+          "x86_64-kcfi-icall-trampoline-ksun.patch"
         ],
         "kernelsu-next-susfs": []
       }
