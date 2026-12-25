@@ -159,7 +159,14 @@ func TestLocalAssetsRelativeDir(t *testing.T) {
 	dir := t.TempDir()
 	name := "ksud-kernelsu-v3.3.2-x86_64-pc-windows-gnu.exe"
 	os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o644)
-	t.Chdir(dir)
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chdir(wd) })
 	a, err := Open("kernelsu", "", ".", nil)
 	if err != nil {
 		t.Fatal(err)
