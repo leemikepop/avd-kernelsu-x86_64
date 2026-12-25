@@ -200,13 +200,13 @@ jobs:
               echo
               echo "- A15, A16, A16 QPR and A17 (API 35, 36.0, 36.1, 37.0): root, SUSFS loading and hiding all work in testing."
               echo "- A13 and A14 (API 33, 34): root and SUSFS load, but hiding is partial: \`O_PATH\` opens, \`mkdir\` and directory listings still reveal a hidden path (no IBT landing pads for SUSFS's opath, kstat and create hooks on these kernels)."
-              echo "- 16 KB images (API 35, 36.0, 37.1, 37.2 \`_ps16k\`): the attached manager's \`libksud.so\` is 4 KB aligned, so it cannot install \`/data/adb/ksud\` or modules. Install the attached 16 KB aligned \`ksud-${N}-x86_64-linux-android\` once with \`avd-ksu ksud --variant ${VARIANT} --version ${V}\` from a ramdisk patched with \`--allow-shell\`, cold-boot it, and install SUSFS from there with \`avd-ksu susfs --version ${V}\` (\`avd-ksu setup --allow-shell\` does all of this) ([README](https://github.com/$GITHUB_REPOSITORY#kernelsu-next-on-16-kb-images))."
-              echo "- Preview builds from a fork branch: not reviewed upstream. See the [README](https://github.com/$GITHUB_REPOSITORY#preview-kernelsu-next--susfs-kernelsu-next-susfs)."
+              echo "- 16 KB images (API 35, 36.0, 37.1, 37.2 \`_ps16k\`): the attached manager's \`libksud.so\` is 4 KB aligned, so it cannot install \`/data/adb/ksud\` or modules. Install the attached 16 KB aligned \`ksud-${N}-x86_64-linux-android\` once with \`avd-ksu ksud --variant ${VARIANT} --version ${V}\` from a ramdisk patched with \`--allow-shell\`, cold-boot it, and install SUSFS from there with \`avd-ksu susfs --version ${V}\` (\`avd-ksu setup --allow-shell\` does all of this) ([steps](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/command-line.md#kernelsu-next-on-16-kb-images))."
+              echo "- Preview builds from a fork branch: not reviewed upstream. [How to use it](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/susfs.md)."
             else
               echo "Install the attached manager \`$(cd release && ls *.apk)\`, the upstream release's own APK."
               if [ "$VARIANT" = kernelsu-next ]; then
                 echo
-                echo "16 KB images: the manager's \`libksud.so\` cannot run there. Install the attached 16 KB aligned \`ksud-${N}-x86_64-linux-android\` once with \`avd-ksu ksud --version ${V}\` from a ramdisk patched with \`--allow-shell\`, then cold-boot (or let \`avd-ksu setup --allow-shell\` do it) (a ramdisk without \`--allow-shell\` works from then on). See the [README](https://github.com/$GITHUB_REPOSITORY#kernelsu-next-on-16-kb-images)."
+                echo "16 KB images: the manager's \`libksud.so\` cannot run there. Install the attached 16 KB aligned \`ksud-${N}-x86_64-linux-android\` once with \`avd-ksu ksud --version ${V}\` from a ramdisk patched with \`--allow-shell\`, then cold-boot (or let \`avd-ksu setup --allow-shell\` do it) (a ramdisk without \`--allow-shell\` works from then on). See the [steps](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/command-line.md#kernelsu-next-on-16-kb-images)."
               fi
             fi
             echo

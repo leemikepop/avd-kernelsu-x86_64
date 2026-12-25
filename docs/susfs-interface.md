@@ -168,7 +168,7 @@ after that, so a front-end does not have to wait or retry:
 - **16 KB page images** (API 35 `_ps16k`, 36.0 16 KB, 37.1, 37.2): the KernelSU-Next manager cannot
   open modules there (empty module list), so a module WebUI cannot be reached. Everything above still
   works from a root shell.
-- **A13 and A14** hide paths only partly (no IBT on those kernels): see the README's SUSFS details.
+- **A13 and A14** hide paths only partly (no IBT on those kernels): see [the SUSFS details](susfs.md#details).
 - Hiding applies to app processes (uid ≥ 10000) that KernelSU unmounts, not to `adb shell` or root:
   check a rule from an app, not from a shell.
 - The bootconfig spoof cannot be switched off until the next boot.

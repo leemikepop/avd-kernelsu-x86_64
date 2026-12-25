@@ -313,7 +313,7 @@ func copyFile(src, dst string) error {
 // bootPatchError explains a failed `ksud boot-patch`. Only a ksud that ran can have rejected the
 // ramdisk; one that did not start (missing, blocked by an antivirus) has another cause.
 func bootPatchError(runErr error) error {
-	const hint = "a Magisk-patched ramdisk needs its original; see README"
+	const hint = "a Magisk-patched ramdisk needs its original; see docs/command-line.md in the repository"
 	var exit *exec.ExitError
 	switch {
 	case runErr == nil:
