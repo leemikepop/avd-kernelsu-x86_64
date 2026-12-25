@@ -36,7 +36,7 @@ var ErrNoShellRoot = errors.New("adb shell did not get root")
 // must be allowed root, so the ramdisk needs --allow-shell for this step: this ksud asks the
 // kernel for root (`ksud debug su`) and copies itself into place (`ksud install`).
 func InstallKsud(adb *device.ADB, as *release.Assets, log io.Writer) error {
-	name := patch.AndroidKsud(as.Variant, as.Version)
+	name := patch.AndroidKsud(as)
 	if !as.Has(name) {
 		return fmt.Errorf("%s %s has no 16 KB aligned ksud (%s); use a newer release", as.Variant, as.Version, name)
 	}

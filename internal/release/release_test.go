@@ -169,3 +169,29 @@ func TestLocalAssetsRelativeDir(t *testing.T) {
 		t.Fatalf("Get = %q, %v; want an absolute path", p, err)
 	}
 }
+
+func TestNames(t *testing.T) {
+	for _, c := range []struct{ variant, version, file, want string }{
+		{"kernelsu", "v3.3.3", "", "ksuinit-x86_64-ksu-v3.3.3"},
+		{"kernelsu-next", "v3.5.0", "", "ksuinit-x86_64-ksun-v3.5.0"},
+		{SusfsVariant, "v3.5.0-1-gabc", "", "ksuinit-x86_64-ksun-sus-v3.5.0-1-gabc"},
+		// Releases up to 2026-12 have the full variant name.
+		{"kernelsu-next", "v3.4.2", "ksuinit-x86_64-kernelsu-next-v3.4.2", "ksuinit-x86_64-kernelsu-next-v3.4.2"},
+	} {
+		a := &Assets{Variant: c.variant, Version: c.version, files: map[string]string{c.file: ""}}
+		if got := a.Name("ksuinit-x86_64-{}"); got != c.want {
+			t.Errorf("%s: got %s, want %s", c.variant, got, c.want)
+		}
+	}
+}
+
+func TestGuessVersionShortNames(t *testing.T) {
+	a := &Assets{Variant: "kernelsu-next", files: map[string]string{"ksud-ksun-sus-v3.5.0-1-gabc-x86_64-pc-windows-gnu.exe": ""}}
+	if v := a.guessVersion(); v != "" {
+		t.Fatalf("ksun-sus files taken for kernelsu-next %s", v)
+	}
+	a.Variant = SusfsVariant
+	if v := a.guessVersion(); v != "v3.5.0-1-gabc" {
+		t.Fatalf("got %q", v)
+	}
+}

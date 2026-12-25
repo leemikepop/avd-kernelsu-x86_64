@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -25,6 +26,9 @@ var Variants = []string{"kernelsu", "kernelsu-next", "kernelsu-next-susfs"}
 
 // SusfsVariant is the preview: the KernelSU-Next fork plus the SUSFS guard LKM.
 const SusfsVariant = "kernelsu-next-susfs"
+
+// short names the variants in asset file names (release tags keep the full name).
+var short = map[string]string{"kernelsu": "ksu", "kernelsu-next": "ksun", SusfsVariant: "ksun-sus"}
 
 var (
 	// Repo is owner/name of the repository whose releases are used.
@@ -108,9 +112,24 @@ func compareKeys(a, b []int) int {
 	return len(a) - len(b)
 }
 
-// List returns the releases of variant, newest version first (drafts left out).
-func List(variant string) ([]*Release, error) {
-	prefix := variant + "-"
+// all is the repository's release list, kept for a while: every variant comes from the same list,
+// and the GitHub API allows only 60 requests an hour without a token.
+var all struct {
+	sync.Mutex
+	from string
+	when time.Time
+	rels []*Release
+}
+
+const listFor = 10 * time.Minute
+
+func fetchAll() ([]*Release, error) {
+	all.Lock()
+	defer all.Unlock()
+	from := APIBase + "/" + Repo
+	if all.from == from && time.Since(all.when) < listFor {
+		return all.rels, nil
+	}
 	var out []*Release
 	for page := 1; page <= 10; page++ {
 		resp, err := get(fmt.Sprintf("%s/repos/%s/releases?per_page=100&page=%d", APIBase, Repo, page), true)
@@ -123,14 +142,26 @@ func List(variant string) ([]*Release, error) {
 		if err != nil {
 			return nil, fmt.Errorf("release list: %w", err)
 		}
-		for _, r := range rels {
-			// "kernelsu-" must not match "kernelsu-next-...": the version starts with v.
-			if !r.Draft && strings.HasPrefix(r.TagName, prefix+"v") {
-				out = append(out, r)
-			}
-		}
+		out = append(out, rels...)
 		if len(rels) < 100 {
 			break
+		}
+	}
+	all.from, all.when, all.rels = from, time.Now(), out
+	return out, nil
+}
+
+// List returns the releases of variant, newest version first (drafts left out).
+func List(variant string) ([]*Release, error) {
+	rels, err := fetchAll()
+	if err != nil {
+		return nil, err
+	}
+	var out []*Release
+	for _, r := range rels {
+		// "kernelsu-" must not match "kernelsu-next-...": the version starts with v.
+		if !r.Draft && strings.HasPrefix(r.TagName, variant+"-v") {
+			out = append(out, r)
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool {
@@ -247,19 +278,29 @@ func Open(variant, version, localDir string, log io.Writer) (*Assets, error) {
 
 // guessVersion reads the version from a host ksud name: ksud-<variant>-<version>-<triple>.
 func (a *Assets) guessVersion() string {
-	prefix := "ksud-" + a.Variant + "-v"
 	for name := range a.files {
-		if !strings.HasPrefix(name, prefix) {
-			continue
-		}
-		rest := name[len("ksud-"+a.Variant+"-"):]
-		for _, arch := range []string{"-x86_64-", "-aarch64-"} {
-			if i := strings.Index(rest, arch); i > 0 {
-				return rest[:i]
+		for _, v := range []string{short[a.Variant], a.Variant} {
+			rest, ok := strings.CutPrefix(name, "ksud-"+v+"-")
+			if !ok || !strings.HasPrefix(rest, "v") {
+				continue
+			}
+			for _, arch := range []string{"-x86_64-", "-aarch64-"} {
+				if i := strings.Index(rest, arch); i > 0 {
+					return rest[:i]
+				}
 			}
 		}
 	}
 	return ""
+}
+
+// Name fills the {} of an asset name pattern with "<variant>-<version>": the short variant name
+// (ksun-v3.4.2), or the full one when the release still uses it (kernelsu-next-v3.4.2, up to 2026-12).
+func (a *Assets) Name(pattern string) string {
+	if n := strings.Replace(pattern, "{}", a.Variant+"-"+a.Version, 1); a.Has(n) {
+		return n
+	}
+	return strings.Replace(pattern, "{}", short[a.Variant]+"-"+a.Version, 1)
 }
 
 // Has reports whether the release has an asset with this name.

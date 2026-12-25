@@ -21,8 +21,8 @@ import (
 	"github.com/leemikepop/avd-kernelsu-x86_64/internal/sdk"
 )
 
-// version is set at build time (-ldflags "-X main.version=...").
-var version = "dev"
+// version (v1.0.0) and commit are set at build time (-ldflags "-X main.version=... -X main.commit=...").
+var version, commit = "dev", ""
 
 const usage = `avd-ksu %s: root a stock Android Studio AVD (x86_64) with KernelSU / KernelSU-Next LKM.
 
@@ -63,7 +63,7 @@ func run(args []string) error {
 		fmt.Fprintf(stdout, usage, version)
 		return nil
 	case "version", "--version":
-		fmt.Fprintln(stdout, version)
+		fmt.Fprintln(stdout, strings.TrimSpace(version+" "+commit))
 		return nil
 	}
 	f, ok := cmds[args[0]]
@@ -218,7 +218,7 @@ func cmdPatch(args []string) error {
 	}
 	v := as.Version
 	ksud16k := ""
-	if res.Is16K && strings.HasPrefix(*variant, "kernelsu-next") && as.Has(patch.AndroidKsud(*variant, v)) {
+	if res.Is16K && strings.HasPrefix(*variant, "kernelsu-next") && as.Has(patch.AndroidKsud(as)) {
 		// The manager can neither install /data/adb/ksud nor grant root to Shell here (it has no
 		// root itself until ksud exists). `ksud` installs the release's 16 KB aligned build from
 		// adb shell, so that one step needs --allow-shell; afterwards the manager works.

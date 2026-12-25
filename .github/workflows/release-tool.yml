@@ -1,0 +1,68 @@
+name: Release avd-ksu
+
+# Publishes the avd-ksu tool on its own: tag "avd-ksu-<version>", always marked Latest, so
+# releases/latest/download/avd-ksu-windows-x86_64.exe is the newest tool. The KernelSU builds it
+# downloads are separate releases (release-lkm.yml).
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version of avd-ksu (vX.Y.Z)
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Check
+        env:
+          V: ${{ inputs.version }}
+        run: |
+          [[ "$V" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version must look like v1.0.0"; exit 1; }
+          go vet ./...
+          go test ./...
+      - name: Build
+        env:
+          V: ${{ inputs.version }}
+        run: |
+          mkdir release
+          # Pure Go: one Linux runner builds both. Names without a version, so
+          # releases/latest/download/<name> stays a stable link.
+          for os in windows linux; do
+            ext=; [ "$os" = windows ] && ext=.exe
+            CGO_ENABLED=0 GOOS=$os GOARCH=amd64 go build -trimpath \
+              -ldflags "-s -w -X main.version=$V -X main.commit=${GITHUB_SHA::7}" \
+              -o "release/avd-ksu-${os}-x86_64${ext}" ./cmd/avd-ksu
+          done
+          chmod +x release/avd-ksu-linux-x86_64
+          [ "$(release/avd-ksu-linux-x86_64 version)" = "$V ${GITHUB_SHA::7}" ]
+          (cd release && sha256sum * > SHA256SUMS)
+          cat release/SHA256SUMS
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ inputs.version }}
+        run: |
+          TAG=avd-ksu-$V
+          cat > notes.md <<EOF
+          Download the file for your system and run it. It installs KernelSU, KernelSU Next or KernelSU Next + SUSFS on an Android Studio emulator, and finds new versions of them by itself.
+
+          - Windows: \`avd-ksu-windows-x86_64.exe\`
+          - Linux: \`avd-ksu-linux-x86_64\`
+
+          Apache-2.0, built from [\`${GITHUB_SHA::7}\`]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_SHA).
+          EOF
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release/* --clobber
+            gh release edit "$TAG" --notes-file notes.md --latest
+          else
+            gh release create "$TAG" release/* --title "avd-ksu $V" --notes-file notes.md --target "$GITHUB_SHA" --latest
+          fi

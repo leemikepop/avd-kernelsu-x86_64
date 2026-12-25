@@ -16,16 +16,17 @@ import (
 	"net"
 	"net/http"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/leemikepop/avd-kernelsu-x86_64/internal/device"
 	"github.com/leemikepop/avd-kernelsu-x86_64/internal/flow"
-	"github.com/leemikepop/avd-kernelsu-x86_64/internal/ksu"
 	"github.com/leemikepop/avd-kernelsu-x86_64/internal/patch"
 	"github.com/leemikepop/avd-kernelsu-x86_64/internal/release"
 	"github.com/leemikepop/avd-kernelsu-x86_64/internal/sdk"
@@ -51,7 +52,6 @@ type Server struct {
 
 	cacheMu sync.Mutex
 	assets  map[string]cachedAssets // "<variant> <version>"
-	lists   map[string]cachedList   // variant
 }
 
 type cachedAssets struct {
@@ -59,15 +59,9 @@ type cachedAssets struct {
 	when time.Time
 }
 
-type cachedList struct {
-	rels []*release.Release
-	when time.Time
-}
-
 const cacheFor = 10 * time.Minute
 
-// openAssets is release.Open with a short cache: the GitHub API allows 60 requests an hour
-// without a token.
+// openAssets is release.Open with a short cache, so SHA256SUMS is not fetched for every request.
 func (s *Server) openAssets(variant, version string) (*release.Assets, error) {
 	key := variant + " " + version
 	s.cacheMu.Lock()
@@ -84,23 +78,6 @@ func (s *Server) openAssets(variant, version string) (*release.Assets, error) {
 	}
 	s.assets[key] = cachedAssets{as, time.Now()}
 	return as, nil
-}
-
-func (s *Server) listReleases(variant string) ([]*release.Release, error) {
-	s.cacheMu.Lock()
-	defer s.cacheMu.Unlock()
-	if c, ok := s.lists[variant]; ok && time.Since(c.when) < cacheFor {
-		return c.rels, nil
-	}
-	rels, err := release.List(variant)
-	if err != nil {
-		return nil, err
-	}
-	if s.lists == nil {
-		s.lists = map[string]cachedList{}
-	}
-	s.lists[variant] = cachedList{rels, time.Now()}
-	return rels, nil
 }
 
 // New makes a server with a fresh random token.
@@ -191,11 +168,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/versions", s.apiVersions)
 	mux.HandleFunc("GET /api/events", s.apiEvents)
 	mux.HandleFunc("POST /api/setup", s.apiSetup)
-	mux.HandleFunc("POST /api/continue", s.apiContinue)
 	mux.HandleFunc("POST /api/cancel", s.apiCancel)
 	mux.HandleFunc("POST /api/start", s.apiStart)
 	mux.HandleFunc("POST /api/restore", s.apiRestore)
-	mux.HandleFunc("POST /api/susfs-remove", s.apiSusfsRemove)
 	mux.HandleFunc("POST /api/quit", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]bool{"ok": true})
 		go func() { time.Sleep(200 * time.Millisecond); close(s.quit) }()
@@ -253,42 +228,75 @@ func writeErr(w http.ResponseWriter, status int, err error) {
 	json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 }
 
-func writeJSONStatus(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(v)
-}
-
 func readJSON(r *http.Request, v any) error {
 	return json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(v)
 }
 
 func (s *Server) apiInfo(w http.ResponseWriter, r *http.Request) {
 	root, err := sdk.Root()
-	info := map[string]any{"version": s.Version, "variants": release.Variants, "sdk": root, "data": flow.DataDir()}
+	busy := "" // the AVD being set up
+	if j := s.currentJob(); j != nil && !j.finished() {
+		busy = j.opts.AVD
+	}
+	info := map[string]any{"version": s.Version, "variants": s.variants(), "languages": languages(),
+		"sdk": root, "data": flow.DataDir(), "busy": busy}
 	if err != nil {
 		info["sdk_error"] = err.Error()
 	}
 	writeJSON(w, info)
 }
 
+// variants are the ones that can be installed: with --assets-dir only those in that directory.
+func (s *Server) variants() []string {
+	if s.AssetsDir == "" {
+		return release.Variants
+	}
+	out := []string{}
+	for _, v := range release.Variants {
+		if _, err := s.openAssets(v, ""); err == nil {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// Language is one static/i18n/<code>.json.
+type Language struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+}
+
+// languages lists the translations, English (the fallback) first.
+func languages() []Language {
+	files, _ := fs.Glob(static, "static/i18n/*.json")
+	out := []Language{}
+	for _, f := range files {
+		b, _ := static.ReadFile(f)
+		var m map[string]string
+		if json.Unmarshal(b, &m) == nil {
+			out = append(out, Language{strings.TrimSuffix(path.Base(f), ".json"), m["_name"]})
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Code == "en" && out[j].Code != "en" })
+	return out
+}
+
 var apiRe = regexp.MustCompile(`android-([0-9.]+)`)
 
-// AVDInfo is one row of the AVD table.
+// AVDInfo is one emulator in the list.
 type AVDInfo struct {
-	Name     string      `json:"name"`
-	API      string      `json:"api"`
-	Image    string      `json:"image"`
-	Kernel   string      `json:"kernel"`
-	Page16K  bool        `json:"page16k"`
-	Ramdisk  string      `json:"ramdisk"` // the SDK ramdisk's state
-	Target   string      `json:"target"`  // supported target for the chosen variant/version, "" if none
-	Running  string      `json:"running"` // adb serial when running
-	Setup    *flow.Setup `json:"setup"`   // recorded by an earlier setup
-	Error    string      `json:"error,omitempty"`
-	Launch   string      `json:"launch,omitempty"`
-	InPlace  bool        `json:"in_place"`
-	Problems string      `json:"problem,omitempty"`
+	Name    string      `json:"name"`
+	API     string      `json:"api"`
+	Image   string      `json:"image"`
+	Kernel  string      `json:"kernel"`
+	Page16K bool        `json:"page16k"`
+	Ramdisk string      `json:"ramdisk"` // the SDK ramdisk's state
+	Target  string      `json:"target"`  // supported target for the chosen variant/version, "" if none
+	Running string      `json:"running"` // adb serial when running
+	Setup   *flow.Setup `json:"setup"`   // recorded by an earlier setup
+	Error   string      `json:"error,omitempty"`
+	Launch  string      `json:"launch,omitempty"`
+	InPlace bool        `json:"in_place"`
 }
 
 func (s *Server) apiAVDs(w http.ResponseWriter, r *http.Request) {
@@ -298,9 +306,14 @@ func (s *Server) apiAVDs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var targets *patch.Targets
+	var relErr string // why Target is unknown: the release could not be read
 	if v := r.URL.Query().Get("variant"); v != "" {
-		if as, err := s.openAssets(v, r.URL.Query().Get("version")); err == nil {
-			targets, _ = patch.LoadTargets(as)
+		as, err := s.openAssets(v, r.URL.Query().Get("version"))
+		if err == nil {
+			targets, err = patch.LoadTargets(as)
+		}
+		if err != nil {
+			relErr = err.Error()
 		}
 	}
 	running := map[string]string{}
@@ -340,7 +353,7 @@ func (s *Server) apiAVDs(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, in)
 	}
-	writeJSON(w, out)
+	writeJSON(w, map[string]any{"avds": out, "release_error": relErr})
 }
 
 func (s *Server) apiVersions(w http.ResponseWriter, r *http.Request) {
@@ -358,7 +371,7 @@ func (s *Server) apiVersions(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, out)
 		return
 	}
-	rels, err := s.listReleases(variant)
+	rels, err := release.List(variant)
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, err)
 		return
@@ -380,6 +393,11 @@ func (s *Server) apiSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	o.AssetsDir = s.AssetsDir
+	if a, err := sdk.FindAVD(o.AVD); err == nil {
+		if img, err := a.ImageDir(); err == nil {
+			o.AllowShell = flow.NeedsShell(o.Variant, sdk.PageSize16K(img))
+		}
+	}
 	s.mu.Lock()
 	if s.job != nil && !s.job.finished() {
 		s.mu.Unlock()
@@ -397,13 +415,6 @@ func (s *Server) currentJob() *job {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.job
-}
-
-func (s *Server) apiContinue(w http.ResponseWriter, r *http.Request) {
-	if j := s.currentJob(); j != nil {
-		j.resume()
-	}
-	writeJSON(w, map[string]bool{"ok": true})
 }
 
 func (s *Server) apiCancel(w http.ResponseWriter, r *http.Request) {
@@ -456,57 +467,20 @@ func (s *Server) apiRestore(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	msg := []string{}
 	logl := []string{"# restore " + q.AVD}
 	if patch.InPlace(img) {
 		if err := patch.Restore(img); err != nil {
 			writeErr(w, http.StatusInternalServerError, err)
 			return
 		}
-		msg = append(msg, "restored the stock ramdisk of "+img)
 		logl = append(logl, "# copied "+filepath.Join(img, "ramdisk.img"+patch.StockSuffix)+" back to ramdisk.img")
 	}
 	if st, ok := flow.LoadState()[q.AVD]; ok {
 		if st.Ramdisk != "" && strings.HasPrefix(st.Ramdisk, flow.DataDir()) {
 			removeQuiet(st.Ramdisk)
-			msg = append(msg, "removed "+st.Ramdisk)
 			logl = append(logl, "# deleted "+st.Ramdisk)
 		}
 		flow.SaveSetup(q.AVD, nil)
 	}
-	if len(msg) == 0 {
-		msg = append(msg, "nothing to restore")
-		logl = append(logl, "# nothing to restore")
-	}
-	writeJSON(w, map[string]string{"message": strings.Join(msg, "; "), "log": strings.Join(logl, "\n")})
-}
-
-func (s *Server) apiSusfsRemove(w http.ResponseWriter, r *http.Request) {
-	var q avdReq
-	if err := readJSON(r, &q); err != nil {
-		writeErr(w, http.StatusBadRequest, err)
-		return
-	}
-	serial := ""
-	for sr, name := range device.RunningAVDs() {
-		if name == q.AVD {
-			serial = sr
-		}
-	}
-	if serial == "" {
-		writeErr(w, http.StatusBadRequest, fmt.Errorf("start %s first", q.AVD))
-		return
-	}
-	var b strings.Builder
-	adb := device.NewADB(serial)
-	adb.Log = &b
-	if err := ksu.RemoveSusfs(adb, &b); err != nil {
-		if errors.Is(err, ksu.ErrNoShellRoot) {
-			err = errors.New("adb shell has no root on this boot: remove the SUSFS module in the manager " +
-				"(Module > SUSFS guard LKM > Uninstall), then restart")
-		}
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": err.Error(), "log": b.String()})
-		return
-	}
-	writeJSON(w, map[string]string{"message": "SUSFS module removed", "log": strings.TrimSpace(b.String())})
+	writeJSON(w, map[string]string{"log": strings.Join(logl, "\n")})
 }

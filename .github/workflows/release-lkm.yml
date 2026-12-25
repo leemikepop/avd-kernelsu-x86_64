@@ -1,7 +1,9 @@
 name: Release AVD LKMs
 
 # Publishes one GitHub Release per upstream version: tag "<variant>-<version>",
-# e.g. kernelsu-v3.3.2 or kernelsu-next-v3.4.2. avd-ksu (cmd/avd-ksu) consumes these releases.
+# e.g. kernelsu-v3.3.2 or kernelsu-next-v3.4.2. avd-ksu (cmd/avd-ksu) consumes these releases;
+# it is released on its own by release-tool.yml, which owns "Latest". Asset names use the short
+# variant names ksu, ksun and ksun-sus (internal/release: Assets.Name).
 # kernelsu-next-susfs is a preview built from a branch of this repository owner's KernelSU-Next
 # fork: its version is `git describe` of that commit (e.g. v3.4.2-104-gfe10a39f) and its
 # release is always a prerelease.
@@ -75,21 +77,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - name: Build avd-ksu
-        run: |
-          go vet ./...
-          go test ./...
-          mkdir -p release
-          # Pure Go: one Linux runner builds both. Names without a version, so
-          # releases/latest/download/<name> stays a stable link.
-          for os in windows linux; do
-            ext=; [ "$os" = windows ] && ext=.exe
-            CGO_ENABLED=0 GOOS=$os GOARCH=amd64 go build -trimpath \
-              -ldflags "-s -w -X main.version=${GITHUB_SHA::7}" -o "release/avd-ksu-${os}-x86_64${ext}" ./cmd/avd-ksu
-          done
       - name: Assemble release assets
         env:
           V: ${{ needs.check.outputs.version }}
@@ -100,24 +87,30 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p release
-          # kernelsu.ko per target: <target>_<variant>-<version>_kernelsu.ko (and _susfs_guard_lkm.ko)
+          case "$VARIANT" in
+            kernelsu) N="ksu-$V" ;;
+            kernelsu-next) N="ksun-$V" ;;
+            kernelsu-next-susfs) N="ksun-sus-$V" ;;
+          esac
+          echo "N=$N" >> "$GITHUB_ENV"
+          # kernelsu.ko per target: <target>_<short variant>-<version>_kernelsu.ko (and _susfs_guard_lkm.ko)
           for d in artifacts/lkm-*/; do
             for ko in "$d"*_kernelsu.ko; do
               t=$(basename "$ko" _kernelsu.ko)
-              cp "$ko" "release/${t}_${VARIANT}-${V}_kernelsu.ko"
+              cp "$ko" "release/${t}_${N}_kernelsu.ko"
             done
             for ko in "$d"*_susfs_guard_lkm.ko; do
               [ -e "$ko" ] || continue
               t=$(basename "$ko" _susfs_guard_lkm.ko)
-              cp "$ko" "release/${t}_${VARIANT}-${V}_susfs_guard_lkm.ko"
+              cp "$ko" "release/${t}_${N}_susfs_guard_lkm.ko"
             done
           done
-          # host tools: ksud-<variant>-<version>-<triple>[.exe], ksuinit-x86_64-<variant>-<version>
+          # host tools: ksud-<short variant>-<version>-<triple>[.exe], ksuinit-x86_64-<short variant>-<version>
           for f in artifacts/host-tools*/*; do
             n=$(basename "$f")
             case "$n" in
-              ksud-*) cp "$f" "release/ksud-${VARIANT}-${V}-${n#ksud-}" ;;
-              ksuinit-x86_64) cp "$f" "release/ksuinit-x86_64-${VARIANT}-${V}" ;;
+              ksud-*) cp "$f" "release/ksud-${N}-${n#ksud-}" ;;
+              ksuinit-x86_64) cp "$f" "release/ksuinit-x86_64-${N}" ;;
               ksu_susfs-x86_64) mkdir -p cli && cp "$f" cli/ksu_susfs ;;  # goes into the module zip
             esac
           done
@@ -154,9 +147,8 @@ jobs:
             [ "$(ls release/*.apk | wc -l)" = 1 ] || { echo "::error::expected one $pat in $up $V"; exit 1; }
           fi
           ls release/ksud-*-x86_64-pc-windows-gnu.exe release/ksuinit-x86_64-* >/dev/null
-          ls release/avd-ksu-windows-x86_64.exe release/avd-ksu-linux-x86_64 >/dev/null
           # KernelSU-Next variants: the 16 KB aligned on-device ksud for `avd-ksu ksud`.
-          if [ "$VARIANT" != kernelsu ]; then ls "release/ksud-${VARIANT}-${V}-x86_64-linux-android" >/dev/null; fi
+          if [ "$VARIANT" != kernelsu ]; then ls "release/ksud-${N}-x86_64-linux-android" >/dev/null; fi
           (cd release && sha256sum * > SHA256SUMS)
           cat release/SHA256SUMS
       - name: Release notes
@@ -194,7 +186,10 @@ jobs:
               echo "| $label | \`$rel\` | [\`${sha:0:12}\`](https://android.googlesource.com/kernel/common/+/$sha) | ${links:-none} |"
             done
             echo
-            echo "**Easiest:** download \`avd-ksu-windows-x86_64.exe\` (Windows) or \`avd-ksu-linux-x86_64\` (Linux) below and run it: it opens a page in your browser where you pick an emulator and this release, and it patches the ramdisk, installs the manager, and restarts the emulator for you. From a terminal: \`avd-ksu setup --avd <name> --variant ${VARIANT} --version ${V}\`, or \`avd-ksu patch\` for the ramdisk alone (see README)."
+            echo "**These files are used by [avd-ksu]($REPO/releases/latest): download that and pick ${VARIANT} ${V} there.** From a terminal: \`avd-ksu setup --avd <name> --variant ${VARIANT} --version ${V}\`."
+            echo
+            echo "To do it by hand:"
+            echo
             if [ "$VARIANT" = kernelsu-next-susfs ]; then
               apk=$(cd release && ls *.apk)
               run=$(cat manager-run.txt)
@@ -205,13 +200,13 @@ jobs:
               echo
               echo "- A15, A16, A16 QPR and A17 (API 35, 36.0, 36.1, 37.0): root, SUSFS loading and hiding all work in testing."
               echo "- A13 and A14 (API 33, 34): root and SUSFS load, but hiding is partial: \`O_PATH\` opens, \`mkdir\` and directory listings still reveal a hidden path (no IBT landing pads for SUSFS's opath, kstat and create hooks on these kernels)."
-              echo "- 16 KB images (API 35, 36.0, 37.1, 37.2 \`_ps16k\`): the attached manager's \`libksud.so\` is 4 KB aligned, so it cannot install \`/data/adb/ksud\` or modules. Install the attached 16 KB aligned \`ksud-${VARIANT}-${V}-x86_64-linux-android\` once with \`avd-ksu ksud --variant ${VARIANT} --version ${V}\` from a ramdisk patched with \`--allow-shell\`, cold-boot it, and install SUSFS from there with \`avd-ksu susfs --version ${V}\` (\`avd-ksu setup --allow-shell\` does all of this) ([README](https://github.com/$GITHUB_REPOSITORY#kernelsu-next-on-16-kb-images))."
+              echo "- 16 KB images (API 35, 36.0, 37.1, 37.2 \`_ps16k\`): the attached manager's \`libksud.so\` is 4 KB aligned, so it cannot install \`/data/adb/ksud\` or modules. Install the attached 16 KB aligned \`ksud-${N}-x86_64-linux-android\` once with \`avd-ksu ksud --variant ${VARIANT} --version ${V}\` from a ramdisk patched with \`--allow-shell\`, cold-boot it, and install SUSFS from there with \`avd-ksu susfs --version ${V}\` (\`avd-ksu setup --allow-shell\` does all of this) ([README](https://github.com/$GITHUB_REPOSITORY#kernelsu-next-on-16-kb-images))."
               echo "- Preview builds from a fork branch: not reviewed upstream. See the [README](https://github.com/$GITHUB_REPOSITORY#preview-kernelsu-next--susfs-kernelsu-next-susfs)."
             else
               echo "Install the attached manager \`$(cd release && ls *.apk)\`, the upstream release's own APK."
               if [ "$VARIANT" = kernelsu-next ]; then
                 echo
-                echo "16 KB images: the manager's \`libksud.so\` cannot run there. Install the attached 16 KB aligned \`ksud-${VARIANT}-${V}-x86_64-linux-android\` once with \`avd-ksu ksud --version ${V}\` from a ramdisk patched with \`--allow-shell\`, then cold-boot (or let \`avd-ksu setup --allow-shell\` do it) (a ramdisk without \`--allow-shell\` works from then on). See the [README](https://github.com/$GITHUB_REPOSITORY#kernelsu-next-on-16-kb-images)."
+                echo "16 KB images: the manager's \`libksud.so\` cannot run there. Install the attached 16 KB aligned \`ksud-${N}-x86_64-linux-android\` once with \`avd-ksu ksud --version ${V}\` from a ramdisk patched with \`--allow-shell\`, then cold-boot (or let \`avd-ksu setup --allow-shell\` do it) (a ramdisk without \`--allow-shell\` works from then on). See the [README](https://github.com/$GITHUB_REPOSITORY#kernelsu-next-on-16-kb-images)."
               fi
             fi
             echo
@@ -227,7 +222,7 @@ jobs:
               echo "- \`ksud-*\`, \`ksuinit-x86_64-*\` (GPL-3.0-or-later): $TOOLS [$UP@$V](https://github.com/$UP/tree/$UP_SHA)."
               echo "- \`$(cd release && ls *.apk)\` (GPL-3.0-or-later): unmodified, from the upstream release [$UP@$V](https://github.com/$UP/releases/tag/$V)."
             fi
-            echo "- \`avd-ksu-*\`, \`avd-targets.json\`: Apache-2.0, from [$GITHUB_REPOSITORY@${GITHUB_SHA:0:7}]($REPO/tree/$GITHUB_SHA)."
+            echo "- \`avd-targets.json\`: Apache-2.0, from [$GITHUB_REPOSITORY@${GITHUB_SHA:0:7}]($REPO/tree/$GITHUB_SHA)."
           } > notes.md
           cat notes.md
       - name: Publish
@@ -244,7 +239,7 @@ jobs:
               [ -e "release/$n" ] || { echo "delete stale asset $n"; gh release delete-asset "$TAG" "$n" --yes; }
             done
             gh release upload "$TAG" release/* --clobber
-            gh release edit "$TAG" --notes-file notes.md --prerelease="$PRERELEASE"
+            gh release edit "$TAG" --notes-file notes.md --prerelease="$PRERELEASE" --latest=false
           else
-            gh release create "$TAG" release/* --title "$TAG" --notes-file notes.md --target "$GITHUB_SHA" "${flags[@]}"
+            gh release create "$TAG" release/* --title "$TAG" --notes-file notes.md --target "$GITHUB_SHA" --latest=false "${flags[@]}"
           fi

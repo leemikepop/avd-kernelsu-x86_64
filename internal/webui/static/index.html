@@ -8,85 +8,72 @@
 </head>
 <body>
 <header>
-  <h1>avd-ksu <span id="version" class="muted"></span></h1>
-  <p class="muted">Root an Android Studio emulator (x86_64) with KernelSU, without rebuilding its kernel.</p>
-  <button id="quit" class="secondary">Quit</button>
+  <h1>avd-ksu</h1>
+  <select id="lang" aria-label="Language"></select>
+  <button id="quit" class="link" data-i18n="quit"></button>
 </header>
 
 <main>
-  <div id="sdk-error" class="banner error" hidden></div>
+  <div id="notice" class="banner error" role="alert" hidden></div>
 
-  <section aria-labelledby="h-choose">
-    <h2 id="h-choose"><span class="num">1</span> <span>Choose what to install</span></h2>
-    <div class="grid">
-      <label for="variant">Root solution</label>
-      <select id="variant">
-        <option value="kernelsu">KernelSU</option>
-        <option value="kernelsu-next">KernelSU Next</option>
-        <option value="kernelsu-next-susfs">KernelSU Next + SUSFS (preview)</option>
-      </select>
-      <label for="ver">Version</label>
-      <select id="ver"><option value="">Latest</option></select>
+  <section id="main" hidden>
+    <div class="row">
+      <label for="avd" data-i18n="emulator"></label>
+      <select id="avd"></select>
     </div>
-    <label class="check">
-      <input type="checkbox" id="allow-shell">
-      <span><strong>Allow root for adb shell during setup</strong><br>
-      <span class="muted">avd-ksu then installs ksud and the SUSFS module itself. Required on 16 KB page images. Root for adb shell is turned off again at the end.</span></span>
-    </label>
-    <details>
-      <summary>Advanced</summary>
-      <label class="check">
-        <input type="checkbox" id="in-place">
-        <span><strong>Patch the SDK ramdisk itself</strong><br>
-        <span class="muted">Then a cold boot from Android Studio has root, but every AVD that uses the same system image is affected, and an SDK update of the image undoes it. By default avd-ksu keeps a separate patched ramdisk and starts the emulator with it.</span></span>
-      </label>
-    </details>
-  </section>
 
-  <section aria-labelledby="h-avd">
-    <h2 id="h-avd"><span class="num">2</span> <span>Pick an emulator</span>
-      <button id="refresh" class="link">Refresh</button></h2>
-    <table id="avds">
-      <thead><tr>
-        <th></th><th>Name</th><th>Android</th>
-        <th>Kernel</th><th>Root</th><th>Actions</th>
-      </tr></thead>
-      <tbody></tbody>
-    </table>
-    <p id="avd-empty" class="muted" hidden>No emulators found. Create one in Android Studio (Device Manager), with an x86_64 Google Play system image.</p>
-    <p id="action-msg" class="banner" hidden></p>
-  </section>
-
-  <section aria-labelledby="h-go">
-    <h2 id="h-go"><span class="num">3</span> <span>Root it</span></h2>
-    <p class="muted">avd-ksu patches the ramdisk, starts the emulator, installs the manager app, and restarts it once. Leave the emulator alone until it finishes (about 5 minutes).</p>
-    <button id="go" disabled>Root the selected emulator</button>
-    <span id="go-why" class="muted"></span>
-
-    <div id="progress" hidden>
-      <ol id="steps"></ol>
-      <div id="wait" class="banner wait" hidden>
-        <p id="wait-msg"></p>
-        <button id="continue">Continue</button>
+    <div id="rooted" hidden>
+      <p id="installed"></p>
+      <div class="buttons">
+        <button id="start" data-i18n="start"></button>
+        <button id="change" class="secondary"></button>
+        <button id="restore" class="secondary" data-i18n="restore"></button>
       </div>
-      <div id="result" class="banner" hidden></div>
-      <button id="cancel" class="secondary">Stop</button>
+      <p id="start-hint" class="muted"></p>
+      <button id="copy" class="link" data-i18n="copy"></button>
+    </div>
+
+    <div id="install" hidden>
+      <div class="row">
+        <label for="variant" data-i18n="solution"></label>
+        <select id="variant"></select>
+      </div>
+      <div class="row">
+        <label for="ver" data-i18n="version"></label>
+        <select id="ver"></select>
+      </div>
+      <details>
+        <summary data-i18n="advanced"></summary>
+        <label class="check">
+          <input type="checkbox" id="in-place">
+          <span><span data-i18n="inPlace"></span><br><small class="muted" data-i18n="inPlaceHint"></small></span>
+        </label>
+      </details>
+      <div class="buttons">
+        <button id="go" data-i18n="root"></button>
+        <button id="back" class="secondary" data-i18n="back"></button>
+      </div>
+      <p id="go-hint" class="muted"></p>
     </div>
   </section>
 
-  <section aria-labelledby="h-log">
-    <h2 id="h-log">Command log
-      <span class="spacer"></span>
-      <button id="log-copy" class="link">Copy</button>
-      <button id="log-clear" class="link">Clear</button></h2>
-    <p class="muted">Every command avd-ksu runs for you (<code>ksud</code>, <code>emulator</code>, <code>adb</code>) and what it printed.
-      <span class="cmd">$</span> lines are the commands, <span class="note">#</span> lines are notes, and indented lines are the output.</p>
-    <pre id="log"><span id="log-empty" class="muted">Nothing has run yet.</span></pre>
+  <section id="progress" aria-live="polite" hidden>
+    <h2 id="progress-title"></h2>
+    <ol id="steps"></ol>
+    <div id="result" class="banner" hidden></div>
+    <div class="buttons">
+      <button id="cancel" class="secondary" data-i18n="stop"></button>
+      <button id="done" data-i18n="ok" hidden></button>
+    </div>
   </section>
+
+  <details id="log-box">
+    <summary data-i18n="log"></summary>
+    <button id="log-copy" class="link" data-i18n="copyLog"></button>
+    <pre id="log"></pre>
+  </details>
 </main>
-<footer class="muted">
-  <span>Patched ramdisks are kept in</span> <code id="data-dir"></code>
-</footer>
+<footer id="version" class="muted"></footer>
 <script src="app.js"></script>
 </body>
 </html>

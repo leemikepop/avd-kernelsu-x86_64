@@ -144,6 +144,12 @@ type Plan struct {
 	ShellDisk string // the setup-only ramdisk with root for adb shell ("" = none)
 }
 
+// NeedsShell reports whether a setup has steps that only root for adb shell can do unattended:
+// installing the SUSFS module, and KernelSU-Next's ksud on 16 KB images.
+func NeedsShell(variant string, is16K bool) bool {
+	return variant == release.SusfsVariant || is16K && strings.HasPrefix(variant, "kernelsu-next")
+}
+
 func ramdiskPath(o Options, version string, shell bool) string {
 	name := fmt.Sprintf("%s-%s-%s", o.AVD, o.Variant, version)
 	if shell {
@@ -198,7 +204,7 @@ func Prepare(o Options, log io.Writer) (*Plan, error) {
 	}
 	next := strings.HasPrefix(o.Variant, "kernelsu-next")
 	if next && p.Is16K {
-		if !as.Has(patch.AndroidKsud(o.Variant, as.Version)) {
+		if !as.Has(patch.AndroidKsud(as)) {
 			return nil, fmt.Errorf("16 KB image: %s %s has no 16 KB aligned ksud, so root cannot work here", o.Variant, as.Version)
 		}
 		if !o.AllowShell {
