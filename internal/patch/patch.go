@@ -130,9 +130,7 @@ func HostTriple() (triple, ext string) {
 }
 
 // AndroidKsud is the release's 16 KB aligned on-device ksud.
-func AndroidKsud(variant, version string) string {
-	return fmt.Sprintf("ksud-%s-%s-x86_64-linux-android", variant, version)
-}
+func AndroidKsud(as *release.Assets) string { return as.Name("ksud-{}-x86_64-linux-android") }
 
 // Options for Patch.
 type Options struct {
@@ -179,7 +177,7 @@ func Patch(o Options) (*Result, error) {
 	}
 	fmt.Fprintf(log, "kernel %s -> target %s (KMI %s)\n", rel, t.ID, t.KMI)
 	res := &Result{Target: t, Kernel: rel, Is16K: sdk.PageSize16K(o.ImageDir)}
-	if strings.HasPrefix(as.Variant, "kernelsu-next") && res.Is16K && !as.Has(AndroidKsud(as.Variant, as.Version)) {
+	if strings.HasPrefix(as.Variant, "kernelsu-next") && res.Is16K && !as.Has(AndroidKsud(as)) {
 		msg := "this is a 16 KB image. The KernelSU-Next manager ships a ksud that is not 16 KB aligned, " +
 			"and this release has no 16 KB aligned ksud to replace it, so root will not activate (KernelSU works)."
 		if as.Variant == release.SusfsVariant && !o.Force {
@@ -191,18 +189,18 @@ func Patch(o Options) (*Result, error) {
 	v := as.Version
 	ko := o.KoPath
 	if ko == "" {
-		if ko, err = as.Get(fmt.Sprintf("%s_%s-%s_kernelsu.ko", t.ID, as.Variant, v)); err != nil {
+		if ko, err = as.Get(as.Name(t.ID + "_{}_kernelsu.ko")); err != nil {
 			return nil, err
 		}
 	}
 	triple, ext := HostTriple()
 	ksud := o.KsudPath
 	if ksud == "" {
-		if ksud, err = as.Get(fmt.Sprintf("ksud-%s-%s-%s%s", as.Variant, v, triple, ext)); err != nil {
+		if ksud, err = as.Get(as.Name("ksud-{}-" + triple + ext)); err != nil {
 			return nil, err
 		}
 	}
-	ksuinit, err := as.Get(fmt.Sprintf("ksuinit-x86_64-%s-%s", as.Variant, v))
+	ksuinit, err := as.Get(as.Name("ksuinit-x86_64-{}"))
 	if err != nil {
 		return nil, err
 	}

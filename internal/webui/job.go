@@ -3,6 +3,7 @@ package webui
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -13,7 +14,7 @@ import (
 	"github.com/leemikepop/avd-kernelsu-x86_64/internal/flow"
 )
 
-// message is one server-sent event: a step event, a log line, a wait prompt, or the end.
+// message is one server-sent event: a step event, a log line, or the end.
 type message struct {
 	Kind  string      `json:"kind"` // event | log | end
 	Event *flow.Event `json:"event,omitempty"`
@@ -32,7 +33,6 @@ type job struct {
 	notify  chan struct{} // closed and replaced on every new message
 	done    bool
 	partial string // log text after the last newline
-	resumeC chan struct{}
 }
 
 func newJob(o flow.Options) *job {
@@ -68,29 +68,6 @@ func (j *job) Write(p []byte) (int, error) {
 		j.add(message{Kind: "log", Line: l})
 	}
 	return len(p), nil
-}
-
-// WaitUser implements flow.UI: the page shows a Continue button (the Waiting event came first).
-func (j *job) WaitUser(ctx context.Context, msg string) error {
-	j.mu.Lock()
-	j.resumeC = make(chan struct{})
-	c := j.resumeC
-	j.mu.Unlock()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-c:
-		return nil
-	}
-}
-
-func (j *job) resume() {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	if j.resumeC != nil {
-		close(j.resumeC)
-		j.resumeC = nil
-	}
 }
 
 func (j *job) run(console io.Writer) {
@@ -141,7 +118,11 @@ func (t *teeUI) Event(e flow.Event) {
 	t.job.Event(e)
 }
 
-func (t *teeUI) WaitUser(ctx context.Context, msg string) error { return t.job.WaitUser(ctx, msg) }
+// WaitUser implements flow.UI. Setups from the page never wait: apiSetup allows root for adb shell
+// wherever a step would otherwise need the user.
+func (t *teeUI) WaitUser(ctx context.Context, msg string) error {
+	return errors.New("cannot wait for the user here: " + msg)
+}
 
 // apiEvents streams the current job's messages as server-sent events, from the start.
 func (s *Server) apiEvents(w http.ResponseWriter, r *http.Request) {
