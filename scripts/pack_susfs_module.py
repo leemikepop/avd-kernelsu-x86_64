@@ -5,7 +5,7 @@
 
 DIR holds one <target-id>_..._susfs_guard_lkm.ko per target of .github/avd-targets.json (the
 CI artifact names <target>_susfs_guard_lkm.ko and the release names
-<target>_kernelsu-next-susfs-<version>_susfs_guard_lkm.ko both work). The module loads the
+<target>_ksun-sus-<version>_susfs_guard_lkm.ko both work). The module loads the
 build whose kernel_release equals the running kernel's, so every target must be present.
 KSU_SUSFS is the x86_64 ksu_susfs from scripts/build_ksu_susfs.sh; the module installs it as
 /data/adb/ksu/bin/ksu_susfs.
