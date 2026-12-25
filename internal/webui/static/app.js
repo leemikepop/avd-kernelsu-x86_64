@@ -4,10 +4,14 @@ const SUSFS = "kernelsu-next-susfs";
 const PRODUCTS = { "kernelsu": "KernelSU", "kernelsu-next": "KernelSU Next", [SUSFS]: "KernelSU Next + SUSFS" };
 const ANDROID = { 33: 13, 34: 14, 35: 15, 36: 16, 37: 17 };
 
+const NEW = "+"; // the "new emulator" entry of the emulator menu; not a valid AVD name
+
 const $ = sel => document.querySelector(sel);
 let info = {}, text = {}, english = {};
 let avds = [], versions = [], releaseError = "";
-let busy = false, changing = false, offline = "", loaded = false, runTarget = "";
+let busy = false, changing = false, offline = "", loaded = false;
+let run = { avd: "", kind: "root" }; // what the progress panel shows
+let images = null, lastAvd = "";
 
 // ---- language
 function t(key, ...args) {
@@ -33,7 +37,7 @@ async function setLang(code) {
   $("#lang").value = code;
   for (const e of document.querySelectorAll("[data-i18n]")) e.textContent = t(e.dataset.i18n);
   for (const e of document.querySelectorAll("[data-step]")) e.textContent = t("step_" + e.dataset.step);
-  if (busy && runTarget) $("#progress-title").textContent = t("rooting", runTarget);
+  if (busy) $("#progress-title").textContent = runTitle();
 }
 
 // ---- helpers
@@ -116,7 +120,7 @@ function avdLabel(a) {
   return a.name + (android ? " · Android " + android : "") + (isRooted(a) ? " · " + t("rootedTag") : "");
 }
 
-function renderAVDs() { fill($("#avd"), avds.map(a => [a.name, avdLabel(a)]), $("#avd").value); }
+function renderAVDs() { fill($("#avd"), [...avds.map(a => [a.name, avdLabel(a)]), [NEW, t("newAvd")]], $("#avd").value); }
 
 function renderVariants() {
   fill($("#variant"), info.variants.map(v => [v, PRODUCTS[v] + (v === SUSFS ? " (" + t("preview") + ")" : "")]), $("#variant").value);
@@ -141,10 +145,16 @@ function problem(a) {
 
 function render() {
   if (info.sdk_error) { notice(t("noSdk", info.sdk_error)); $("#main").hidden = true; return; }
-  if (loaded && !avds.length) { notice(t("noAvds"), ""); $("#main").hidden = true; return; }
   $("#main").hidden = busy || !$("#progress").hidden;
   const a = current(), rooted = isRooted(a) && !changing;
   $("#avd").disabled = !loaded;
+  const creating = $("#avd").value === NEW;
+  $("#create").hidden = !creating;
+  if (creating) {
+    $("#rooted").hidden = $("#install").hidden = true;
+    renderCreate();
+    return;
+  }
   $("#rooted").hidden = !rooted;
   $("#install").hidden = rooted;
   $("#back").hidden = !isRooted(a);
@@ -157,8 +167,11 @@ function render() {
     $("#start").disabled = !!a.running;
     $("#start-hint").textContent = a.running ? t("runningRooted") : a.launch ? t("startHint") : "";
     $("#restore").disabled = !!a.running;
-    $("#change").disabled = !!a.running;
-    $("#copy").hidden = !a.launch;
+    $("#change").disabled = $("#reset").disabled = !!a.running;
+    $("#reset").hidden = !s;
+    $("#launch").hidden = !a.launch;
+    // render runs every few seconds: leave the text alone so a selection in it survives.
+    if ($("#command").textContent !== (a.launch || "")) $("#command").textContent = a.launch || "";
     return;
   }
   const why = problem(a), shell = a && ($("#variant").value === SUSFS ||
@@ -173,10 +186,73 @@ function render() {
   }
 }
 
+const gb = bytes => (bytes / 1e9).toFixed(1);
+const chosenImage = () => images?.images?.find(i => i.package === $("#image").value);
+const androidName = i => "Android " + (ANDROID[parseInt(i.api, 10)] || i.api);
+
+async function loadImages() {
+  images = null;
+  render();
+  try {
+    images = await api("images?variant=" + encodeURIComponent($("#variant").value));
+  } catch (e) {
+    images = { error: e.message };
+  }
+  renderImages();
+  suggestName();
+  render();
+}
+
+function renderImages() {
+  fill($("#image"), (images?.images || []).map(i => [i.package, androidName(i) + " (API " + i.api + (i.page16k ? ", 16 KB" : "") + ")" +
+    (i.installed ? "" : " · " + t("download", gb(i.size)))]), $("#image").value);
+}
+
+const taken = name => avds.some(a => a.name.toLowerCase() === name.toLowerCase());
+
+function suggestName() {
+  const i = chosenImage();
+  if (!i || $("#name").dataset.typed) return;
+  const base = "Android" + (ANDROID[parseInt(i.api, 10)] || i.api) + (i.page16k ? "-16K" : "");
+  let name = base;
+  for (let n = 2; taken(name); n++) name = base + "-" + n;
+  $("#name").value = name;
+}
+
+function renderCreate() {
+  const i = chosenImage(), name = $("#name").value, license = i?.license;
+  $("#create-back").hidden = !avds.length;
+  $("#license").hidden = !license;
+  if (license && $("#license-text").dataset.id !== license) {
+    $("#license-text").dataset.id = license;
+    $("#license-text").textContent = images.licenses[license];
+    $("#accept").checked = false;
+  }
+  let why = "";
+  if (!images) why = t("images");
+  else if (images.problem) why = t(images.problem);
+  else if (images.error && !images.images?.length) why = t("imagesOffline", images.error);
+  else if (!i) why = t("noImages");
+  else if (!$("#name").checkValidity() || !name) why = t("badName");
+  else if (taken(name)) why = t("nameTaken");
+  else if (license && !$("#accept").checked) why = t("needAccept");
+  $("#image").disabled = $("#name").disabled = !i;
+  $("#make").disabled = !!why;
+  $("#create-hint").textContent = why || (i.installed ? t("createHint") : t("createHintDownload", gb(i.size)));
+  $("#create-hint").classList.toggle("bad", !!why && !!images && why !== t("needAccept"));
+}
+
 // Another emulator was chosen: offer what it already has first.
 function avdChanged() {
   changing = false;
   notice("");
+  $("#wipe").checked = false;
+  if ($("#avd").value === NEW) {
+    delete $("#name").dataset.typed;
+    loadImages();
+    return;
+  }
+  lastAvd = $("#avd").value;
   const v = current()?.setup?.variant;
   if (v && info.variants.includes(v) && v !== $("#variant").value) {
     $("#variant").value = v;
@@ -222,11 +298,13 @@ async function act(what, done) {
 }
 
 // ---- setup
-function openProgress(name) {
+const runTitle = () => t(run.kind === "create" ? "creating" : "rooting", run.avd);
+
+function openProgress(name, kind) {
   busy = true;
-  runTarget = name;
+  run = { avd: name, kind };
   $("#steps").replaceChildren();
-  $("#progress-title").textContent = t("rooting", name);
+  $("#progress-title").textContent = runTitle();
   $("#result").hidden = $("#done").hidden = true;
   $("#progress").hidden = $("#cancel").hidden = false;
   $("#cancel").disabled = false;
@@ -244,6 +322,8 @@ function onMessage(m) {
       $("#steps").append(li);
     }
     li.className = e.status;
+    // Only the download reports how far it is.
+    if (e.step === "image") li.dataset.progress = e.status === "running" ? e.message : "";
   } else if (m.kind === "end") {
     endProgress(m.error);
   }
@@ -253,17 +333,26 @@ function endProgress(error) {
   busy = false;
   $("#cancel").hidden = true;
   $("#done").hidden = false;
-  $("#progress-title").textContent = runTarget;
+  $("#progress-title").textContent = run.avd;
   $("#done").dataset.i18n = error ? "back" : "ok"; // setLang redraws it from this key
   $("#done").textContent = t($("#done").dataset.i18n);
   const box = $("#result");
+  if (!error && run.kind === "create") {
+    $("#progress").hidden = true;
+    loadAVDs().then(() => { // go on with the new emulator
+      $("#avd").value = run.avd;
+      avdChanged();
+      notice(t("created", run.avd), "ok");
+    });
+    return;
+  }
   if (!error) {
-    banner(box, t("success", runTarget), "ok");
+    banner(box, t("success", run.avd), "ok");
     if (!$("#in-place").checked) box.append(el("br"), t("startHint"));
   } else if (error === "stopped") {
     banner(box, t("stopped"), "");
   } else {
-    banner(box, t("failed", error), "error");
+    banner(box, t(run.kind === "create" ? "createFailed" : "failed", error), "error");
     $("#log-box").open = true;
   }
   loadAVDs();
@@ -282,17 +371,37 @@ function follow() {
   es.onerror = () => { es.close(); if (busy) setTimeout(follow, 2000); };
 }
 
-async function go() {
-  const inPlace = $("#in-place").checked, name = $("#avd").value;
-  if (inPlace && !confirm(t("confirmInPlace"))) return;
+async function begin(path, name, kind, body) {
   notice("");
-  openProgress(name);
+  openProgress(name, kind);
   try {
-    await api("setup", { AVD: name, Variant: $("#variant").value, Version: $("#ver").value, InPlace: inPlace });
+    await api(path, body);
     follow();
   } catch (e) {
     endProgress(e.message);
   }
+}
+
+function go() {
+  const inPlace = $("#in-place").checked, wipe = $("#wipe").checked, name = $("#avd").value;
+  if (inPlace && !confirm(t("confirmInPlace"))) return;
+  if (wipe && !confirm(t("confirmWipe", name))) return;
+  begin("setup", name, "root", { AVD: name, Variant: $("#variant").value, Version: $("#ver").value, InPlace: inPlace, Wipe: wipe });
+}
+
+// Erase the data and install the same build again: wiping alone would leave a patched ramdisk
+// without its manager app.
+function reset() {
+  const { name, setup: s } = current();
+  if (!confirm(t("confirmReset", name, PRODUCTS[s.variant] + " " + s.version))) return;
+  $("#in-place").checked = s.in_place;
+  begin("setup", name, "root", { AVD: name, Variant: s.variant, Version: s.version, InPlace: s.in_place, Wipe: true });
+}
+
+function create(ev) {
+  ev.preventDefault();
+  const name = $("#name").value;
+  begin("create", name, "create", { Name: name, Package: $("#image").value, AcceptLicense: !$("#license").hidden && $("#accept").checked });
 }
 
 // ---- start
@@ -311,6 +420,7 @@ async function init() {
     renderVariants();
     renderVersions();
     renderAVDs();
+    renderImages();
     render();
   });
   $("#avd").addEventListener("change", avdChanged);
@@ -324,8 +434,14 @@ async function init() {
   });
   $("#copy").addEventListener("click", ev => copy(current().launch, ev.target));
   $("#go").addEventListener("click", go);
+  $("#reset").addEventListener("click", reset);
+  $("#create").addEventListener("submit", create);
+  $("#create-back").addEventListener("click", () => { $("#avd").value = lastAvd || avds[0].name; avdChanged(); });
+  $("#image").addEventListener("change", () => { suggestName(); render(); });
+  $("#name").addEventListener("input", ev => { ev.target.dataset.typed = "1"; render(); });
+  $("#accept").addEventListener("change", render);
   $("#cancel").addEventListener("click", ev => { ev.target.disabled = true; api("cancel", {}); });
-  $("#done").addEventListener("click", () => { $("#progress").hidden = true; runTarget = ""; avdChanged(); });
+  $("#done").addEventListener("click", () => { $("#progress").hidden = true; avdChanged(); });
   $("#log-copy").addEventListener("click", ev => copy($("#log").textContent, ev.target));
   $("#quit").addEventListener("click", async () => {
     await api("quit", {}).catch(() => {});
@@ -333,7 +449,7 @@ async function init() {
     document.body.replaceChildren(el("main", {}, el("p", {}, t("quitDone"))));
   });
 
-  if (info.busy) { openProgress(info.busy); follow(); } // the page was reloaded during a setup
+  if (info.busy) { openProgress(info.busy, info.busy_kind); follow(); } // the page was reloaded during a setup
   await loadVersions();
   if (!busy) avdChanged();
   // Notice emulators being opened, closed or created.

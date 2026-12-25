@@ -9,7 +9,7 @@ replacing its kernel.
    **[Linux](https://github.com/leemikepop/avd-kernelsu-x86_64/releases/latest/download/avd-ksu-linux-x86_64)**
    (then `chmod +x`)
 2. **Run it.** Its page opens in your browser.
-3. **Pick your emulator** and click **Root**. It takes about 5 minutes.
+3. **Pick your emulator**, or create a new one there, and click **Root**. It takes about 5 minutes.
 
 Afterwards, start the emulator from avd-ksu: started from Android Studio it boots without root.
 
@@ -24,6 +24,7 @@ download it again for them. It is not code-signed: if Windows shows a warning, c
 | The system image is not supported | Update it in SDK Manager, or use another image from [Supported AVDs](#supported-avds). |
 | GitHub cannot be reached | GitHub allows 60 requests an hour without a token; wait, or set `GITHUB_TOKEN`. |
 | Setup failed | Open **Log** at the bottom of the page: the last lines show what went wrong. Running it again is safe and keeps the emulator's data. |
+| "Command-line Tools" are missing | Only creating an emulator needs them. Install them in Android Studio: *SDK Manager > SDK Tools*. |
 | A reboot from the manager hangs | Close the emulator and start it from avd-ksu. |
 | LSPosed or Zygisk on Android 16 (API 36.1) is unstable | Give the emulator at least 4096 MB of RAM. |
 
@@ -34,6 +35,9 @@ download it again for them. It is not code-signed: if Windows shows a warning, c
   which affects every emulator that uses it.
 - For SUSFS, and for KernelSU Next on 16 KB page images, avd-ksu gives adb shell root during setup to
   install what the manager app cannot. The last restart turns it off again.
+- **Reset** erases a rooted emulator's apps and data and installs the same version again.
+- New emulators are created with the SDK's own `sdkmanager` and `avdmanager`. Only images that can be rooted
+  are listed; a missing one is downloaded after you accept Google's license.
 - After updating a system image in SDK Manager, root the emulator again: the new image can have a new kernel.
 
 > The old approach that rebuilds the whole GKI kernel, and arm64 hosts, are on the
@@ -41,11 +45,11 @@ download it again for them. It is not code-signed: if Windows shows a warning, c
 
 ## Command line
 
-Everything on the page is also a command, and the steps below show how to do it by hand:
+Everything on the page except creating an emulator is also a command, and the steps below show how to do it by hand:
 
 ```text
 avd-ksu                     open the page (same as avd-ksu gui; --no-browser only prints its address)
-avd-ksu setup   --avd <name> [--variant V] [--version V] [--allow-shell] [--in-place]
+avd-ksu setup   --avd <name> [--variant V] [--version V] [--allow-shell] [--in-place] [--wipe]
 avd-ksu start   --avd <name>
 avd-ksu list                AVDs, kernels, whether they are supported
 avd-ksu patch   --avd <name> [--variant V] [--version V] [--out FILE] [--allow-shell]

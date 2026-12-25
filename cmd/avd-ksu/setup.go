@@ -49,6 +49,7 @@ func cmdSetup(args []string) error {
 		"(needed on 16 KB images, and to install SUSFS without the manager)")
 	fs.BoolVar(&o.InPlace, "in-place", false, "patch the SDK ramdisk.img (every AVD on this system image) "+
 		"instead of keeping a separate file")
+	fs.BoolVar(&o.Wipe, "wipe", false, "erase the AVD's apps and data first")
 	fs.StringVar(&o.AssetsDir, "assets-dir", "", "local release assets (testing)")
 	if err := parse(fs, args); err != nil {
 		return err

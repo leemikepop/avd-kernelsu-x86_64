@@ -28,7 +28,7 @@ const usage = `avd-ksu %s: root a stock Android Studio AVD (x86_64) with KernelS
 
 Without arguments it opens the graphical interface in your browser.
 
-  avd-ksu setup   --avd <name> [--variant V] [--version V] [--allow-shell] [--in-place]   (patch, boot, install the manager, restart)
+  avd-ksu setup   --avd <name> [--variant V] [--version V] [--allow-shell] [--in-place] [--wipe]   (patch, boot, install the manager, restart)
   avd-ksu start   --avd <name>   (boot an AVD set up by avd-ksu with its patched ramdisk)
   avd-ksu list
   avd-ksu patch   --avd <name> [--variant kernelsu|kernelsu-next|kernelsu-next-susfs] [--version V] [--out FILE] [--allow-shell]

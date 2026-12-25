@@ -8,8 +8,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-
-	"github.com/leemikepop/avd-kernelsu-x86_64/internal/flow"
 )
 
 func newTestServer() (*Server, http.Handler) {
@@ -93,7 +91,7 @@ func TestEventsIdle(t *testing.T) {
 }
 
 func TestJobLogLines(t *testing.T) {
-	j := newJob(flowOptions())
+	j := newJob("x", "root", nil)
 	j.Write([]byte("a\r\nb"))
 	j.Write([]byte("c\nd\n"))
 	var lines []string
@@ -104,8 +102,6 @@ func TestJobLogLines(t *testing.T) {
 		t.Fatalf("lines %q", lines)
 	}
 }
-
-func flowOptions() flow.Options { return flow.Options{AVD: "x"} }
 
 // Every translation has exactly the texts of en.json, with the same placeholders, and the page only
 // uses texts that exist.

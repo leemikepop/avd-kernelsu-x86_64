@@ -30,6 +30,7 @@ type Options struct {
 	Version    string // "" = latest
 	AllowShell bool   // let this tool use root for adb shell (a second ramdisk, used during setup only)
 	InPlace    bool   // replace the SDK ramdisk.img instead of writing our own file
+	Wipe       bool   // erase the AVD's user data on the first boot
 	AssetsDir  string // hidden: local release assets
 }
 
@@ -246,9 +247,9 @@ func (r *runner) step(id, msg string, f func() error) error {
 }
 
 // boot starts the emulator with a ramdisk ("" = the image's own) and waits for it.
-func (r *runner) boot(ramdisk string) error {
+func (r *runner) boot(ramdisk string, wipe bool) error {
 	logPath := EmulatorLog(r.p.Opts.AVD)
-	e, err := device.StartEmulator(r.p.Opts.AVD, ramdisk, logPath)
+	e, err := device.StartEmulator(r.p.Opts.AVD, ramdisk, logPath, wipe)
 	if err != nil {
 		return err
 	}
@@ -298,7 +299,7 @@ func Run(ctx context.Context, p *Plan, ui UI) (err error) {
 	}
 
 	// 2. First boot, manager, ksud.
-	if err = r.step("boot1", "Start the emulator", func() error { return r.boot(setupDisk) }); err != nil {
+	if err = r.step("boot1", "Start the emulator", func() error { return r.boot(setupDisk, o.Wipe) }); err != nil {
 		return err
 	}
 	adb := r.emu.ADB
@@ -337,7 +338,7 @@ func Run(ctx context.Context, p *Plan, ui UI) (err error) {
 	// 3. Cold restart so ksud's boot stages run.
 	if err = r.step("boot2", "Restart the emulator", func() error {
 		r.stop()
-		return r.boot(setupDisk)
+		return r.boot(setupDisk, false)
 	}); err != nil {
 		return err
 	}
@@ -385,7 +386,7 @@ func Run(ctx context.Context, p *Plan, ui UI) (err error) {
 	if p.ShellDisk != "" || o.Variant == release.SusfsVariant {
 		if err = r.step("boot3", "Restart with the final ramdisk", func() error {
 			r.stop()
-			return r.boot(p.Ramdisk)
+			return r.boot(p.Ramdisk, false)
 		}); err != nil {
 			return err
 		}
@@ -421,7 +422,7 @@ func Start(avd string) (*device.Emulator, error) {
 		}
 		ramdisk = s.Ramdisk
 	}
-	return device.StartEmulator(avd, ramdisk, EmulatorLog(avd))
+	return device.StartEmulator(avd, ramdisk, EmulatorLog(avd), false)
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) error {
