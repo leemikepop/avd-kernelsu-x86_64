@@ -5,7 +5,7 @@ For every x86_64 google_apis_playstore(_ps16k) image of API 33 or later in the o
 repository, read the kernel release string from its kernel-ranchu (HTTP range requests: only the
 zip's directory and that one file are fetched, not the whole image) and report whether a target
 covers it. A newer revision with an unknown kernel means users on the latest image get
-"no prebuilt LKM" until a target is added (see README, "Adding an AVD kernel").
+"no prebuilt LKM" until a target is added (see docs/building.md, "Adding an AVD kernel").
 
 Usage: check_images.py [--targets .github/avd-targets.json] [--summary out.md]
 Exit status: 0 when every current image's kernel is covered, 1 otherwise, 2 on errors.
