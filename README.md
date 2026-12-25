@@ -27,12 +27,12 @@ Here the downloaded file is renamed to `avd-ksu`:
 ```sh
 avd-ksu list                                  # your emulators, and whether they are supported
 avd-ksu setup --avd NAME                      # root with KernelSU
-avd-ksu setup --avd NAME --variant kernelsu-next
-avd-ksu setup --avd NAME --variant kernelsu-next-susfs --allow-shell
+avd-ksu setup --avd NAME --variant ksun         # KernelSU Next
+avd-ksu setup --avd NAME --variant ksun-susfs --allow-shell
 avd-ksu start --avd NAME                      # start it with root later
 ```
 
-On a 16 KB image, `kernelsu-next` needs `--allow-shell` too. [All commands](docs/command-line.md)
+On a 16 KB image, `ksun` needs `--allow-shell` too. [All commands](docs/command-line.md)
 
 ## Supported AVDs
 

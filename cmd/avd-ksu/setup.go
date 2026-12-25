@@ -43,7 +43,7 @@ func cmdSetup(args []string) error {
 	fs := newFlags("setup")
 	var o flow.Options
 	fs.StringVar(&o.AVD, "avd", "", "AVD name (see `list`)")
-	fs.StringVar(&o.Variant, "variant", "kernelsu", "kernelsu, kernelsu-next or kernelsu-next-susfs")
+	fs.StringVar(&o.Variant, "variant", "kernelsu", "ksu, ksun or ksun-susfs (or the full names)")
 	fs.StringVar(&o.Version, "version", "", "release version (default: latest)")
 	fs.BoolVar(&o.AllowShell, "allow-shell", false, "let avd-ksu use root for adb shell during setup "+
 		"(needed on 16 KB images, and to install SUSFS without the manager)")
@@ -57,7 +57,7 @@ func cmdSetup(args []string) error {
 	if o.AVD == "" {
 		return fmt.Errorf("pass --avd <name> (see `list`)")
 	}
-	if err := validVariant(o.Variant, release.Variants); err != nil {
+	if err := validVariant(&o.Variant, release.Variants); err != nil {
 		return err
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)

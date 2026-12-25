@@ -6,14 +6,14 @@ release**: it is built from the `susfs-x64-avd` branch of
 releases are prereleases tagged `kernelsu-next-susfs-v<describe>`, e.g. `kernelsu-next-susfs-v3.4.2-110-g2eed7e95`.
 Its kernel module needs a newer manager than KernelSU-Next v3.4.2, so each release attaches the official
 KernelSU-Next CI manager build of the upstream commit the branch is based on; use that APK. With
-`--variant kernelsu-next-susfs`, `avd-ksu` picks the newest preview prerelease.
+`--variant ksun-susfs`, `avd-ksu` picks the newest preview prerelease.
 
 SUSFS ships as a KernelSU module zip, `susfs_guard_lkm_avd-x86_64-<version>.zip`, attached to the
 release. It also installs the `ksu_susfs` command-line tool for setting rules
 ([details](#setting-susfs-rules-ksu_susfs)). On a 4 KB image, install it from the manager like any other module:
 
 ```sh
-avd-ksu patch --avd API36.0-GAPPS --variant kernelsu-next-susfs --out ksun-susfs-API36.0.img
+avd-ksu patch --avd API36.0-GAPPS --variant ksun-susfs --out ksun-susfs-API36.0.img
 emulator -avd API36.0-GAPPS -ramdisk ksun-susfs-API36.0.img -no-snapshot-load
 # install and open the release's manager APK, then restart once (manager > Reboot)
 # copy the release's module zip to the AVD's Download folder (no root needed):
@@ -33,11 +33,11 @@ one-time `ksud` step and install SUSFS from the command line while booted from t
 ramdisk:
 
 ```sh
-avd-ksu patch --avd API37.1-GAPPS --variant kernelsu-next-susfs --allow-shell --out ksun-susfs-shell.img
-avd-ksu patch --avd API37.1-GAPPS --variant kernelsu-next-susfs --out ksun-susfs.img
+avd-ksu patch --avd API37.1-GAPPS --variant ksun-susfs --allow-shell --out ksun-susfs-shell.img
+avd-ksu patch --avd API37.1-GAPPS --variant ksun-susfs --out ksun-susfs.img
 emulator -avd API37.1-GAPPS -ramdisk ksun-susfs-shell.img -no-snapshot-load
 # install and open the release's manager APK, then:
-avd-ksu ksud --variant kernelsu-next-susfs
+avd-ksu ksud --variant ksun-susfs
 # close the emulator, start it again from the same ramdisk, then install the SUSFS module and
 # load it (remove it later with: avd-ksu susfs --remove):
 emulator -avd API37.1-GAPPS -ramdisk ksun-susfs-shell.img -no-snapshot-load
@@ -104,4 +104,4 @@ being deleted or replaced, removed with the module):
 | :--- | :--- |
 | A15 (API 35), A16 (API 36.0), A16 QPR (API 36.1), A17 (API 37.0) | everything works |
 | A13 (API 33), A14 (API 34) | root and SUSFS load, but only partial hiding: `stat`/`open`/`access`/`statx` return `ENOENT`, while `O_PATH` opens, `mkdir` (`EEXIST`) and directory listings still reveal the path. These kernels have no IBT, and SUSFS's x86_64 syscall hooks need an `endbr64`/`__fentry__` landing pad, so its opath, kstat and create layers stay off |
-| 16 KB images (API 35, 36.0, 37.1, 37.2) | works after the one-time `avd-ksu ksud --variant kernelsu-next-susfs` step of [KernelSU-Next on 16 KB images](command-line.md#kernelsu-next-on-16-kb-images) (tested on API 36.0 and 37.1 16 KB: root, `susfs` install, autoload with a ramdisk without `--allow-shell`). Install SUSFS with `avd-ksu susfs` from the `--allow-shell` ramdisk: the manager's module page fails there (install error 139, empty module list) |
+| 16 KB images (API 35, 36.0, 37.1, 37.2) | works after the one-time `avd-ksu ksud --variant ksun-susfs` step of [KernelSU-Next on 16 KB images](command-line.md#kernelsu-next-on-16-kb-images) (tested on API 36.0 and 37.1 16 KB: root, `susfs` install, autoload with a ramdisk without `--allow-shell`). Install SUSFS with `avd-ksu susfs` from the `--allow-shell` ramdisk: the manager's module page fails there (install error 139, empty module list) |

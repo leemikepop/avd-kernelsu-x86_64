@@ -14,8 +14,9 @@ avd-ksu susfs   [--serial emulator-5554] [--version V] [--push | --remove]
 avd-ksu ksud    [--serial emulator-5554] [--variant V] [--version V]
 ```
 
-`V` for `--variant` is `kernelsu` (default), `kernelsu-next` or `kernelsu-next-susfs`; without
-`--version` the newest release is used. `avd-ksu <command> -h` lists a command's options.
+`V` for `--variant` is `ksu` (KernelSU, the default), `ksun` (KernelSU Next) or `ksun-susfs` (KernelSU Next +
+SUSFS); the full names `kernelsu`, `kernelsu-next` and `kernelsu-next-susfs` work too. Without `--version` the
+newest release is used. `avd-ksu <command> -h` lists a command's options.
 
 ## Step by step
 
@@ -65,7 +66,7 @@ the same steps.
 ```sh
 # AVDs, kernels, ramdisk state
 avd-ksu list
-avd-ksu patch --avd API35-GAPPS --variant kernelsu-next --version v3.4.2 --out ksun-API35.img
+avd-ksu patch --avd API35-GAPPS --variant ksun --version v3.4.2 --out ksun-API35.img
 emulator -avd API35-GAPPS -ramdisk ksun-API35.img -no-snapshot-load
 # install and open the KernelSU-Next manager APK v3.4.2, then restart once
 # (manager > Reboot, or close the emulator and run the emulator command again)
@@ -86,12 +87,12 @@ patched with `--allow-shell` (the page, or `avd-ksu setup --allow-shell`, does a
 itself):
 
 ```sh
-avd-ksu patch --avd API37.1-GAPPS --variant kernelsu-next --allow-shell --out ksun-shell.img
-avd-ksu patch --avd API37.1-GAPPS --variant kernelsu-next --out ksun.img
+avd-ksu patch --avd API37.1-GAPPS --variant ksun --allow-shell --out ksun-shell.img
+avd-ksu patch --avd API37.1-GAPPS --variant ksun --out ksun.img
 emulator -avd API37.1-GAPPS -ramdisk ksun-shell.img -no-snapshot-load
 # install and open the KernelSU-Next manager APK of the same version, then
 # install /data/adb/ksud (same --version as the patch):
-avd-ksu ksud --variant kernelsu-next
+avd-ksu ksud --variant ksun
 # close the emulator, then from now on:
 emulator -avd API37.1-GAPPS -ramdisk ksun.img -no-snapshot-load
 ```
