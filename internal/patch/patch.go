@@ -234,7 +234,7 @@ func Patch(o Options) (*Result, error) {
 	runErr := cmd.Run()
 	out := filepath.Join(tmp, "patched.img")
 	if runErr != nil || !exists(out) {
-		return nil, errors.New("ksud boot-patch failed (a Magisk-patched ramdisk needs its original; see README)")
+		return nil, bootPatchError(runErr)
 	}
 	if o.Out != "" {
 		if err := os.MkdirAll(filepath.Dir(o.Out), 0o755); err != nil {
@@ -310,4 +310,19 @@ func copyFile(src, dst string) error {
 	}
 	os.Chtimes(tmp, st.ModTime(), st.ModTime())
 	return os.Rename(tmp, dst)
+}
+
+// bootPatchError explains a failed `ksud boot-patch`. Only a ksud that ran can have rejected the
+// ramdisk; one that did not start (missing, blocked by an antivirus) has another cause.
+func bootPatchError(runErr error) error {
+	const hint = "a Magisk-patched ramdisk needs its original; see README"
+	var exit *exec.ExitError
+	switch {
+	case runErr == nil:
+		return fmt.Errorf("ksud boot-patch wrote no ramdisk (%s)", hint)
+	case errors.As(runErr, &exit):
+		return fmt.Errorf("ksud boot-patch failed: %w (%s)", runErr, hint)
+	default:
+		return fmt.Errorf("could not run ksud: %w", runErr)
+	}
 }

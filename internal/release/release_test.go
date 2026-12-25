@@ -153,3 +153,19 @@ func TestLocalAssets(t *testing.T) {
 		t.Fatal("Match should find ksuinit")
 	}
 }
+
+// A bare name such as "ksud.exe" would be looked up in PATH, not run from the assets directory.
+func TestLocalAssetsRelativeDir(t *testing.T) {
+	dir := t.TempDir()
+	name := "ksud-kernelsu-v3.3.2-x86_64-pc-windows-gnu.exe"
+	os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o644)
+	t.Chdir(dir)
+	a, err := Open("kernelsu", "", ".", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := a.Get(name)
+	if err != nil || !filepath.IsAbs(p) {
+		t.Fatalf("Get = %q, %v; want an absolute path", p, err)
+	}
+}
