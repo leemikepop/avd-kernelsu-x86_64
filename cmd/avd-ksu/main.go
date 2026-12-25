@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/leemikepop/avd-kernelsu-x86_64/internal/device"
@@ -31,11 +32,11 @@ Without arguments it opens the graphical interface in your browser.
   avd-ksu setup   --avd <name> [--variant V] [--version V] [--allow-shell] [--in-place] [--wipe]   (patch, boot, install the manager, restart)
   avd-ksu start   --avd <name>   (boot an AVD set up by avd-ksu with its patched ramdisk)
   avd-ksu list
-  avd-ksu patch   --avd <name> [--variant kernelsu|kernelsu-next|kernelsu-next-susfs] [--version V] [--out FILE] [--allow-shell]
+  avd-ksu patch   --avd <name> [--variant ksu|ksun|ksun-susfs] [--version V] [--out FILE] [--allow-shell]
   avd-ksu restore --avd <name>
   avd-ksu status  --avd <name>
   avd-ksu susfs   [--serial emulator-5554] [--version V] [--push | --remove]   (kernelsu-next-susfs only)
-  avd-ksu ksud    [--serial emulator-5554] [--variant kernelsu-next|kernelsu-next-susfs] [--version V]   (16 KB images)
+  avd-ksu ksud    [--serial emulator-5554] [--variant ksun|ksun-susfs] [--version V]   (16 KB images)
   avd-ksu version
 
 Run "avd-ksu <command> -h" for the options of a command.
@@ -116,13 +117,28 @@ func (f *imageFlags) resolve() (string, error) {
 	return a.ImageDir()
 }
 
-func validVariant(v string, allowed []string) error {
+// variantNames are the short names --variant takes besides the full ones; ksun-sus is the one in the
+// release's file names.
+var variantNames = map[string]string{"ksu": "kernelsu", "ksun": "kernelsu-next",
+	"ksun-susfs": release.SusfsVariant, "ksun-sus": release.SusfsVariant}
+
+// validVariant replaces a short variant name with the full one and checks it.
+func validVariant(v *string, allowed []string) error {
+	if full, ok := variantNames[*v]; ok {
+		*v = full
+	}
 	for _, a := range allowed {
-		if v == a {
+		if *v == a {
 			return nil
 		}
 	}
-	return fmt.Errorf("--variant must be one of %s", strings.Join(allowed, ", "))
+	var names []string
+	for _, n := range []string{"ksu", "ksun", "ksun-susfs"} {
+		if slices.Contains(allowed, variantNames[n]) {
+			names = append(names, n)
+		}
+	}
+	return fmt.Errorf("--variant must be one of %s (or %s)", strings.Join(names, ", "), strings.Join(allowed, ", "))
 }
 
 func cmdList(args []string) error {
@@ -189,7 +205,7 @@ func cmdPatch(args []string) error {
 	fs := newFlags("patch")
 	var im imageFlags
 	im.add(fs)
-	variant := fs.String("variant", "kernelsu", "kernelsu, kernelsu-next or kernelsu-next-susfs")
+	variant := fs.String("variant", "kernelsu", "ksu, ksun or ksun-susfs (or the full names)")
 	ver := fs.String("version", "", "release version, e.g. v3.3.1 (default: latest)")
 	out := fs.String("out", "", "write the patched ramdisk here instead of replacing the SDK one")
 	allowShell := fs.Bool("allow-shell", false, "give adb shell root (ksud --allow-shell)")
@@ -200,7 +216,7 @@ func cmdPatch(args []string) error {
 	if err := parse(fs, args); err != nil {
 		return err
 	}
-	if err := validVariant(*variant, release.Variants); err != nil {
+	if err := validVariant(variant, release.Variants); err != nil {
 		return err
 	}
 	img, err := im.resolve()
@@ -272,13 +288,13 @@ func cmdRestore(args []string) error {
 func cmdKsud(args []string) error {
 	fs := newFlags("ksud")
 	serial := fs.String("serial", "", "adb serial, e.g. emulator-5554 (default: the only device)")
-	variant := fs.String("variant", "kernelsu-next", "kernelsu-next or kernelsu-next-susfs")
+	variant := fs.String("variant", "kernelsu-next", "ksun or ksun-susfs (or the full names)")
 	ver := fs.String("version", "", "release version (default: latest); use the one the AVD was patched with")
 	assetsDir := fs.String("assets-dir", "", "local release assets (testing)")
 	if err := parse(fs, args); err != nil {
 		return err
 	}
-	if err := validVariant(*variant, []string{"kernelsu-next", release.SusfsVariant}); err != nil {
+	if err := validVariant(variant, []string{"kernelsu-next", release.SusfsVariant}); err != nil {
 		return err
 	}
 	as, err := release.Open(*variant, *ver, *assetsDir, stdout)

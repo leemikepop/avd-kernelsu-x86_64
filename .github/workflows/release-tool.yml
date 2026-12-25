@@ -53,10 +53,23 @@ jobs:
         run: |
           TAG=avd-ksu-$V
           cat > notes.md <<EOF
-          Download the file for your system and run it. It installs KernelSU, KernelSU Next or KernelSU Next + SUSFS on an Android Studio emulator, and finds new versions of them by itself.
+          avd-ksu installs KernelSU, KernelSU Next or KernelSU Next + SUSFS on an Android Studio emulator, and finds new versions of them by itself.
 
           - Windows: \`avd-ksu-windows-x86_64.exe\`
-          - Linux: \`avd-ksu-linux-x86_64\`
+          - Linux: \`avd-ksu-linux-x86_64\` (then \`chmod +x\`)
+
+          Each file **is** avd-ksu, both the page and the command line (CLI); there is no separate CLI download:
+
+          - **Page**: run it without arguments; it opens in your browser.
+          - **CLI**: run it in a terminal with a command. Rename it to \`avd-ksu\` (Windows: \`avd-ksu.exe\`) to type less:
+
+          \`\`\`sh
+          avd-ksu list
+          avd-ksu setup --avd NAME --variant ksun   # or ksu; ksun-susfs also needs --allow-shell
+          avd-ksu start --avd NAME
+          \`\`\`
+
+          [All commands]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/command-line.md)
 
           Apache-2.0, built from [\`${GITHUB_SHA::7}\`]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_SHA).
           EOF

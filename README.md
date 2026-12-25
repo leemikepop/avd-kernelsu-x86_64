@@ -9,7 +9,8 @@ replacing its kernel. **avd-ksu** does it from a page in your browser or from th
 **[Windows](https://github.com/leemikepop/avd-kernelsu-x86_64/releases/latest/download/avd-ksu-windows-x86_64.exe)** ·
 **[Linux](https://github.com/leemikepop/avd-kernelsu-x86_64/releases/latest/download/avd-ksu-linux-x86_64)** (then `chmod +x`)
 
-It is one file for both the page and the command line, and it finds new KernelSU versions by itself. It is not
+This one file **is** avd-ksu, both the page and the command line (CLI); there is no separate CLI download. Run it
+without arguments for the page, or with a command in a terminal. It finds new KernelSU versions by itself. It is not
 code-signed: if Windows shows a warning, choose *More info > Run anyway*.
 
 ## Use the page
@@ -22,17 +23,18 @@ Afterwards, start the emulator from avd-ksu: started from Android Studio it boot
 
 ## Use the command line
 
-Here the downloaded file is renamed to `avd-ksu`:
+`avd-ksu` below is the file you downloaded: rename it to `avd-ksu` (Windows: `avd-ksu.exe`), or type its full name.
+In its folder, start it with `./avd-ksu` (PowerShell: `.\avd-ksu`).
 
 ```sh
 avd-ksu list                                  # your emulators, and whether they are supported
 avd-ksu setup --avd NAME                      # root with KernelSU
-avd-ksu setup --avd NAME --variant kernelsu-next
-avd-ksu setup --avd NAME --variant kernelsu-next-susfs --allow-shell
+avd-ksu setup --avd NAME --variant ksun         # KernelSU Next
+avd-ksu setup --avd NAME --variant ksun-susfs --allow-shell
 avd-ksu start --avd NAME                      # start it with root later
 ```
 
-On a 16 KB image, `kernelsu-next` needs `--allow-shell` too. [All commands](docs/command-line.md)
+On a 16 KB image, `ksun` needs `--allow-shell` too. [All commands](docs/command-line.md)
 
 ## Supported AVDs
 
