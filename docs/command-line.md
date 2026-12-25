@@ -1,5 +1,8 @@
 # Command line
 
+`avd-ksu` is the file from the [download links](../README.md#download), `avd-ksu-windows-x86_64.exe` or
+`avd-ksu-linux-x86_64`: the page and the command line are the same program.
+
 Everything on the page except creating an emulator is also a command, and the steps below show how to do it by hand:
 
 ```text
