@@ -25,6 +25,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/leemikepop/avd-kernelsu-x86_64/internal/avdmgr"
 	"github.com/leemikepop/avd-kernelsu-x86_64/internal/device"
 	"github.com/leemikepop/avd-kernelsu-x86_64/internal/flow"
 	"github.com/leemikepop/avd-kernelsu-x86_64/internal/patch"
@@ -49,6 +50,9 @@ type Server struct {
 
 	mu  sync.Mutex
 	job *job
+
+	imagesMu sync.Mutex
+	images   *avdmgr.Catalog
 
 	cacheMu sync.Mutex
 	assets  map[string]cachedAssets // "<variant> <version>"
@@ -167,6 +171,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/avds", s.apiAVDs)
 	mux.HandleFunc("GET /api/versions", s.apiVersions)
 	mux.HandleFunc("GET /api/events", s.apiEvents)
+	mux.HandleFunc("GET /api/images", s.apiImages)
+	mux.HandleFunc("POST /api/create", s.apiCreate)
 	mux.HandleFunc("POST /api/setup", s.apiSetup)
 	mux.HandleFunc("POST /api/cancel", s.apiCancel)
 	mux.HandleFunc("POST /api/start", s.apiStart)
@@ -234,12 +240,12 @@ func readJSON(r *http.Request, v any) error {
 
 func (s *Server) apiInfo(w http.ResponseWriter, r *http.Request) {
 	root, err := sdk.Root()
-	busy := "" // the AVD being set up
+	busy, kind := "", "" // the AVD being set up or created
 	if j := s.currentJob(); j != nil && !j.finished() {
-		busy = j.opts.AVD
+		busy, kind = j.avd, j.kind
 	}
 	info := map[string]any{"version": s.Version, "variants": s.variants(), "languages": languages(),
-		"sdk": root, "data": flow.DataDir(), "busy": busy}
+		"sdk": root, "data": flow.DataDir(), "busy": busy, "busy_kind": kind}
 	if err != nil {
 		info["sdk_error"] = err.Error()
 	}
@@ -398,17 +404,89 @@ func (s *Server) apiSetup(w http.ResponseWriter, r *http.Request) {
 			o.AllowShell = flow.NeedsShell(o.Variant, sdk.PageSize16K(img))
 		}
 	}
+	s.startJob(w, newJob(o.AVD, "root", setup(o)))
+}
+
+func (s *Server) startJob(w http.ResponseWriter, j *job) {
 	s.mu.Lock()
 	if s.job != nil && !s.job.finished() {
 		s.mu.Unlock()
 		writeErr(w, http.StatusConflict, errors.New("a setup is already running"))
 		return
 	}
-	j := newJob(o)
 	s.job = j
 	s.mu.Unlock()
 	go j.run(s.Log)
 	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// catalog is Google's image list, read once per run (again after a failure).
+func (s *Server) catalog(ctx context.Context) *avdmgr.Catalog {
+	s.imagesMu.Lock()
+	defer s.imagesMu.Unlock()
+	if s.images == nil || s.images.Err != nil {
+		s.images = avdmgr.Fetch(ctx)
+	}
+	return s.images
+}
+
+// apiImages lists the system images a new AVD can use. The license is only sent while the SDK does
+// not have it accepted.
+func (s *Server) apiImages(w http.ResponseWriter, r *http.Request) {
+	root, err := sdk.Root()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	switch err := avdmgr.Check(root); {
+	case errors.Is(err, avdmgr.ErrNoTools):
+		writeJSON(w, map[string]any{"problem": "noTools"})
+		return
+	case err != nil:
+		writeJSON(w, map[string]any{"problem": "noJava"})
+		return
+	}
+	as, err := s.openAssets(r.URL.Query().Get("variant"), "")
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err)
+		return
+	}
+	ts, err := patch.LoadTargets(as)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err)
+		return
+	}
+	cat := s.catalog(context.WithoutCancel(r.Context()))
+	type image struct {
+		avdmgr.Image
+		License string `json:"license,omitempty"`
+	}
+	images, licenses := []image{}, map[string]string{}
+	for _, im := range cat.List(root, func(k string) bool { _, err := ts.Match(k); return err == nil }) {
+		out := image{Image: im}
+		if !im.Installed {
+			if l, ok := cat.License(im.Package); ok && !l.Accepted(root) {
+				out.License = l.ID
+				licenses[l.ID] = l.Text
+			}
+		}
+		images = append(images, out)
+	}
+	msg := ""
+	if cat.Err != nil {
+		msg = cat.Err.Error()
+	}
+	writeJSON(w, map[string]any{"images": images, "licenses": licenses, "error": msg})
+}
+
+func (s *Server) apiCreate(w http.ResponseWriter, r *http.Request) {
+	var o avdmgr.CreateOptions
+	if err := readJSON(r, &o); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	cat := s.catalog(context.WithoutCancel(r.Context()))
+	s.startJob(w, newJob(o.Name, "create", func(ctx context.Context, ui flow.UI) error { return avdmgr.Create(ctx, o, cat, ui) }))
 }
 
 func (s *Server) currentJob() *job {

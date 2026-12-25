@@ -27,10 +27,17 @@
       <div class="buttons">
         <button id="start" data-i18n="start"></button>
         <button id="change" class="secondary"></button>
+        <button id="reset" class="secondary" data-i18n="reset"></button>
         <button id="restore" class="secondary" data-i18n="restore"></button>
       </div>
       <p id="start-hint" class="muted"></p>
-      <button id="copy" class="link" data-i18n="copy"></button>
+      <div id="launch">
+        <div class="launch-head">
+          <span class="muted" data-i18n="launch"></span>
+          <button id="copy" class="link" data-i18n="copy"></button>
+        </div>
+        <pre id="command" tabindex="0"></pre>
+      </div>
     </div>
 
     <div id="install" hidden>
@@ -45,6 +52,10 @@
       <details>
         <summary data-i18n="advanced"></summary>
         <label class="check">
+          <input type="checkbox" id="wipe">
+          <span data-i18n="wipe"></span>
+        </label>
+        <label class="check">
           <input type="checkbox" id="in-place">
           <span><span data-i18n="inPlace"></span><br><small class="muted" data-i18n="inPlaceHint"></small></span>
         </label>
@@ -55,6 +66,29 @@
       </div>
       <p id="go-hint" class="muted"></p>
     </div>
+
+    <form id="create" hidden>
+      <div class="row">
+        <label for="image" data-i18n="system"></label>
+        <select id="image"></select>
+      </div>
+      <div class="row">
+        <label for="name" data-i18n="name"></label>
+        <input id="name" type="text" maxlength="60" pattern="[A-Za-z0-9._\-]+" autocomplete="off" spellcheck="false">
+      </div>
+      <div id="license" hidden>
+        <pre id="license-text" tabindex="0"></pre>
+        <label class="check">
+          <input type="checkbox" id="accept">
+          <span data-i18n="accept"></span>
+        </label>
+      </div>
+      <div class="buttons">
+        <button id="make" data-i18n="create"></button>
+        <button id="create-back" type="button" class="secondary" data-i18n="back"></button>
+      </div>
+      <p id="create-hint" class="muted"></p>
+    </form>
   </section>
 
   <section id="progress" aria-live="polite" hidden>
@@ -69,7 +103,7 @@
 
   <details id="log-box">
     <summary data-i18n="log"></summary>
-    <button id="log-copy" class="link" data-i18n="copyLog"></button>
+    <button id="log-copy" class="link" data-i18n="copy"></button>
     <pre id="log"></pre>
   </details>
 </main>

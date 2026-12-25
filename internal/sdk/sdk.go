@@ -19,7 +19,7 @@ import (
 // install location of Android Studio.
 func Root() (string, error) {
 	for _, k := range []string{"ANDROID_SDK_ROOT", "ANDROID_HOME"} {
-		if v := os.Getenv(k); v != "" && isDir(v) {
+		if v := os.Getenv(k); v != "" && IsDir(v) {
 			return v, nil
 		}
 	}
@@ -33,7 +33,7 @@ func Root() (string, error) {
 		filepath.Join(home, "Library", "Android", "sdk"),
 		filepath.Join(home, "Android", "Sdk"),
 	} {
-		if isDir(p) {
+		if IsDir(p) {
 			return p, nil
 		}
 	}
@@ -90,7 +90,7 @@ func ListAVDs() ([]AVD, error) {
 	for _, ini := range inis {
 		name := strings.TrimSuffix(filepath.Base(ini), ".ini")
 		dir := filepath.Join(home, name+".avd")
-		if meta, err := ReadINI(ini); err == nil && meta["path"] != "" && isDir(meta["path"]) {
+		if meta, err := ReadINI(ini); err == nil && meta["path"] != "" && IsDir(meta["path"]) {
 			dir = meta["path"]
 		}
 		cfg, err := ReadINI(filepath.Join(dir, "config.ini"))
@@ -142,8 +142,16 @@ func KernelRelease(path string) (string, error) {
 		return "", err
 	}
 	defer f.Close()
-	d := make([]byte, 0x10000)
-	n, err := io.ReadFull(f, d)
+	return ParseKernel(f, path)
+}
+
+// KernelHead is how much of the start of a bzImage ParseKernel needs at most.
+const KernelHead = 0x10000
+
+// ParseKernel reads the kernel release from the start of an x86 bzImage; path is for messages.
+func ParseKernel(r io.Reader, path string) (string, error) {
+	d := make([]byte, KernelHead)
+	n, err := io.ReadFull(r, d)
 	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
 		return "", err
 	}
@@ -183,7 +191,7 @@ func Exe(parts ...string) (string, error) {
 	return p, nil
 }
 
-func isDir(p string) bool {
+func IsDir(p string) bool {
 	st, err := os.Stat(p)
 	return err == nil && st.IsDir()
 }

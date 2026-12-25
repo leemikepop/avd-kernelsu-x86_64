@@ -268,8 +268,8 @@ func portFree(p int) bool {
 }
 
 // StartEmulator boots the AVD (with a patched ramdisk when ramdisk != "") on a free port, with
-// a visible window. Its output goes to logPath. It keeps running when avd-ksu exits.
-func StartEmulator(avd, ramdisk, logPath string) (*Emulator, error) {
+// a visible window; wipe erases the AVD's user data first. Its output goes to logPath. It keeps running when avd-ksu exits.
+func StartEmulator(avd, ramdisk, logPath string, wipe bool) (*Emulator, error) {
 	exe, err := sdk.Exe("emulator", "emulator")
 	if err != nil {
 		return nil, err
@@ -285,6 +285,9 @@ func StartEmulator(avd, ramdisk, logPath string) (*Emulator, error) {
 			return nil, err
 		}
 		args = append(args, "-ramdisk", abs)
+	}
+	if wipe {
+		args = append(args, "-wipe-data")
 	}
 	// Hidden: extra emulator options, e.g. "-no-window -no-audio" for automated tests.
 	args = append(args, strings.Fields(os.Getenv("AVD_KSU_EMULATOR_ARGS"))...)

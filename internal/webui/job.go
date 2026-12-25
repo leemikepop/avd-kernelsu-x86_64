@@ -22,9 +22,11 @@ type message struct {
 	Error string      `json:"error,omitempty"`
 }
 
-// job is one setup run. It keeps every message, so a page that reconnects sees the whole run.
+// job is one long run: a setup or a new AVD. It keeps every message, so a page that reconnects sees the whole run.
 type job struct {
-	opts   flow.Options
+	avd    string
+	kind   string // "root" or "create"
+	work   func(ctx context.Context, ui flow.UI) error
 	ctx    context.Context
 	cancel context.CancelFunc
 
@@ -35,9 +37,9 @@ type job struct {
 	partial string // log text after the last newline
 }
 
-func newJob(o flow.Options) *job {
+func newJob(avd, kind string, work func(context.Context, flow.UI) error) *job {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &job{opts: o, ctx: ctx, cancel: cancel, notify: make(chan struct{})}
+	return &job{avd: avd, kind: kind, work: work, ctx: ctx, cancel: cancel, notify: make(chan struct{})}
 }
 
 func (j *job) add(m message) {
@@ -72,13 +74,7 @@ func (j *job) Write(p []byte) (int, error) {
 
 func (j *job) run(console io.Writer) {
 	ui := &teeUI{job: j, console: console}
-	var err error
-	p, err := flow.Prepare(j.opts, ui)
-	if err == nil {
-		err = flow.Run(j.ctx, p, ui)
-	} else {
-		j.Event(flow.Event{Step: "prepare", Status: flow.Failed, Message: err.Error()})
-	}
+	err := j.work(j.ctx, ui)
 	j.mu.Lock()
 	rest := j.partial
 	j.mu.Unlock()
@@ -98,6 +94,18 @@ func (j *job) run(console io.Writer) {
 	j.add(m)
 }
 
+// setup is the work of a "root" job.
+func setup(o flow.Options) func(context.Context, flow.UI) error {
+	return func(ctx context.Context, ui flow.UI) error {
+		p, err := flow.Prepare(o, ui)
+		if err != nil {
+			ui.Event(flow.Event{Step: "prepare", Status: flow.Failed, Message: err.Error()})
+			return err
+		}
+		return flow.Run(ctx, p, ui)
+	}
+}
+
 // teeUI also copies everything to the console window.
 type teeUI struct {
 	job     *job
@@ -113,7 +121,7 @@ func (t *teeUI) Write(p []byte) (int, error) {
 
 func (t *teeUI) Event(e flow.Event) {
 	if t.console != nil && e.Status != flow.Done {
-		fmt.Fprintf(t.console, "[%s] %s\n", e.Status, e.Message)
+		fmt.Fprintf(t.console, "[%s] %s %s\n", e.Status, e.Step, e.Message)
 	}
 	t.job.Event(e)
 }
