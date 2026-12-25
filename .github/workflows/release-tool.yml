@@ -65,7 +65,7 @@ jobs:
 
           \`\`\`sh
           avd-ksu list
-          avd-ksu setup --avd NAME --variant ksun   # ksu, ksun or ksun-susfs (add --allow-shell)
+          avd-ksu setup --avd NAME --variant ksun   # or ksu; ksun-susfs also needs --allow-shell
           avd-ksu start --avd NAME
           \`\`\`
 
