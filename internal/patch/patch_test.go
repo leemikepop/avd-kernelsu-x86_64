@@ -1,7 +1,9 @@
 package patch
 
 import (
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -62,5 +64,19 @@ func TestRamdiskStateAndRestore(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(img, StampName)); err == nil {
 		t.Fatal("stamp should be removed")
+	}
+}
+
+func TestBootPatchError(t *testing.T) {
+	notStarted := exec.Command(filepath.Join(t.TempDir(), "no-such-ksud")).Run()
+	if err := bootPatchError(notStarted); !errors.Is(err, notStarted) || strings.Contains(err.Error(), "Magisk") {
+		t.Fatalf("ksud did not start: %v", err)
+	}
+	exited := &exec.ExitError{ProcessState: &os.ProcessState{}}
+	if err := bootPatchError(exited); !errors.Is(err, exited) || !strings.Contains(err.Error(), "Magisk") {
+		t.Fatalf("ksud failed: %v", err)
+	}
+	if err := bootPatchError(nil); err == nil {
+		t.Fatal("no output file must be an error")
 	}
 }

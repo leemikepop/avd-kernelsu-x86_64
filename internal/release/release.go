@@ -192,6 +192,11 @@ func Open(variant, version, localDir string, log io.Writer) (*Assets, error) {
 	}
 	a := &Assets{Variant: variant, files: map[string]string{}, sums: map[string]string{}, log: log}
 	if localDir != "" {
+		// Absolute: exec refuses to run a program found only as a bare name in the current directory.
+		localDir, err := filepath.Abs(localDir)
+		if err != nil {
+			return nil, err
+		}
 		a.local = localDir
 		ents, err := os.ReadDir(localDir)
 		if err != nil {
